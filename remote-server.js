@@ -215,7 +215,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     if (adminPageCache && adminPageCache.key === key) return adminPageCache;
     let html = fs.readFileSync(file, 'utf8');
     // המסך הראשי מוסתר כבר מהשורה הראשונה (לא נטענות התמונות והמסגרות שלו); ממשק הניהול נפתח מיד
-    const head = '<script src="/admin/boot.js"></script><style>body > *:not(#settings-modal):not(#ui-dialog):not(#info-tip-global):not(script):not(style):not(datalist){display:none!important}</style>';
+    const head = '<script src="/admin/boot.js"></script><style>body > *:not(#settings-modal):not(#notice-sched-modal):not(#ui-dialog):not(#info-tip-global):not(script):not(style):not(datalist){display:none!important}</style>';
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => m + head); else html = head + html;
     const raw = Buffer.from(html, 'utf8');
     adminPageCache = { key, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', raw, gz: zlib.gzipSync(raw, { level: 9 }) };
@@ -288,7 +288,9 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     '/app/jsqr.js': ['jsqr.js', 'text/javascript; charset=utf-8'],
     '/app/icon-192.png': ['icon-192.png', 'image/png'], '/app/icon-512.png': ['icon-512.png', 'image/png'], '/app/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png']
   };
-  const MOBILE_OPS = new Set(['noticeAdd', 'noticeUpdate', 'noticeDelete', 'messagesSet', 'prayersSet', 'lessonsSet', 'noticeLayoutSet', 'noticeImageSet', 'holidayNoticeAdd', 'holidayNoticeUpdate', 'holidayNoticeDelete', 'holidayPrayersSet']);
+  const MOBILE_OPS = new Set(['noticeAdd', 'noticeUpdate', 'noticeDelete', 'messagesSet', 'prayersSet', 'lessonsSet', 'noticeLayoutSet', 'noticeImageSet', 'holidayNoticeAdd', 'holidayNoticeUpdate', 'holidayNoticeDelete', 'holidayPrayersSet', 'noticeScheduleSet',
+    'screenMainSet', 'screenAdd', 'screenUpdate', 'screenDelete', 'screenPanelAdd', 'screenPanelUpdate', 'screenPanelDelete',
+    'yahrzeitAdd', 'yahrzeitBulkAdd', 'yahrzeitDelete', 'yahrzeitOptions']);
   function cors(h) { return Object.assign({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Private-Network': 'true' }, h || {}); }
   function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj), cors({ 'Content-Type': 'application/json; charset=utf-8' })); }
   function mAuthed(req) {

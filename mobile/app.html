@@ -158,6 +158,7 @@ select.in{appearance:none;background-image:linear-gradient(45deg,transparent 50%
 /* שהייה, פריסה, מיקום, מגש צבעים ותמונה */
 .pbtn{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);color:var(--mut);flex:none}
 .pbtn.on{background:rgba(255,123,134,.16);color:var(--bad);border-color:rgba(255,123,134,.45)}
+.pbtn.sch{background:rgba(226,184,96,.16);color:var(--gold2);border-color:rgba(226,184,96,.5)}
 .listrow.off{opacity:.55}
 .laysel{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .laysel button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:14px;background:var(--card2);border:1px solid var(--line);font-size:12px;color:var(--mut)}
@@ -431,7 +432,8 @@ function atabs() {
 function render(keepScroll) {
   var main0 = $('main'), sc = main0 ? main0.scrollTop : 0;
   var tabs = mode === 'admin' && !adminPreview ? atabs() : vtabs();
-  if (!tabs.some(function (t) { return t[0] === tab; })) tab = 'home';
+  var subTab = mode === 'admin' && !adminPreview && tab === 'screens';   // דף משנה של "עוד"
+  if (!subTab && !tabs.some(function (t) { return t[0] === tab; })) tab = 'home';
   var city = '';
   app.innerHTML =
     '<header class="top"><div class="ttl"><h1>' + (mode === 'admin' && !adminPreview ? 'ניהול הלוח' : 'הלוח הדיגיטלי') + '</h1><div class="sub" id="conn"></div></div>' +
@@ -440,7 +442,7 @@ function render(keepScroll) {
     (mode === 'admin' && adminPreview ? '<button class="ib" id="bBack" aria-label="חזרה לניהול">' + ico('dash') + '</button>' : '<button class="ib" id="bSet" aria-label="הגדרות">' + ico('set') + '</button>') +
     '<button class="ib" id="bMode" aria-label="החלפת תצוגה" title="מסך הלוח בדף חדש">' + ico('monitor') + '</button></header>' +
     '<main id="main">' + body() + '</main>' +
-    ('<nav class="tabs"><div class="bar">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ico(t[2]) + '<span>' + t[1] + '</span></button>'; }).join('') + '</div></nav>') +
+    ('<nav class="tabs"><div class="bar">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (tab === t[0] || (subTab && t[0] === 'more') ? 'on' : '') + '">' + ico(t[2]) + '<span>' + t[1] + '</span></button>'; }).join('') + '</div></nav>') +
     (mode === 'admin' && !adminPreview ? fab() : '');
   $('#bRef').onclick = function () { refresh(true); toast('מרענן...'); };
   var bs = $('#bSet'); if (bs) bs.onclick = function () { if (mode === 'admin') { tab = 'more'; render(); } else settingsSheet(); };
@@ -454,7 +456,7 @@ function render(keepScroll) {
   setConn(); tick();
 }
 function fab() {
-  if (tab === 'notices' || tab === 'tefilot' || tab === 'shiurim' || (tab === 'holiday' && adminData && adminData.holiday)) return '<button class="fab" aria-label="הוספה">' + ico('plus') + '</button>';
+  if (tab === 'notices' || tab === 'tefilot' || tab === 'shiurim' || (tab === 'screens' && adminData && adminData.screens) || (tab === 'holiday' && adminData && adminData.holiday)) return '<button class="fab" aria-label="הוספה">' + ico('plus') + '</button>';
   return '';
 }
 function fabAction() {
@@ -462,6 +464,7 @@ function fabAction() {
   else if (tab === 'tefilot') prayerSheet(null);
   else if (tab === 'shiurim') lessonSheet(null);
   else if (tab === 'holiday') holidayNoticeSheet(null);
+  else if (tab === 'screens') scrAddSheet();
 }
 
 /* ============ תצוגות ============ */
@@ -474,6 +477,7 @@ function body() {
     if (tab === 'notices') return pre + adminNotices();
     if (tab === 'tefilot') return pre + adminPrayers();
     if (tab === 'shiurim') return pre + adminLessons();
+    if (tab === 'screens') return pre + adminScreens();
     return pre + adminMore();
   }
   if (tab === 'holiday' && snap.holiday) return pre + viewHoliday();
@@ -694,7 +698,13 @@ function adminNotices() {
   var d = adminData; if (!d) return '<div class="empty">טוען...</div>';
   var ns = d.notices.filter(function (n) { return !n.special; });
   var h = '<div class="hero"><div class="day">הודעות ועדכונים</div><div class="greg">חלוניות שמתחלפות בלוח</div></div>';
-  h += ns.length ? ns.map(function (n) { return '<button class="listrow' + (n.enabled === false ? ' off' : '') + '" data-notice="' + esc(n.id) + '"><span class="nm"><b>' + esc(n.title || 'ללא כותרת') + '</b><small>' + esc((n.text || '').replace(/\n/g, ' ')) + '</small></span><span class="pbtn' + (n.enabled === false ? ' on' : '') + '" role="button" data-pause="' + esc(n.id) + '" aria-label="כיבוי הודעה" title="' + (n.enabled === false ? 'כבויה - לחצו להפעלה' : 'כיבוי ההודעה') + '">' + ico('power') + '</span>' + ico('edit') + '</button>'; }).join('') : '<div class="empty">אין הודעות. לחצו על + להוספה</div>';
+  h += ns.length ? ns.map(function (n) {
+    var hasS = !!(n.schedule && n.schedule.length);
+    var st = hasS && n.enabled !== false ? (n.shown ? 'מתוזמנת · מוצגת עכשיו · ' : 'מתוזמנת · לא מוצגת עכשיו · ') : '';
+    return '<button class="listrow' + (n.enabled === false || (hasS && !n.shown) ? ' off' : '') + '" data-notice="' + esc(n.id) + '"><span class="nm"><b>' + esc(n.title || 'ללא כותרת') + '</b><small>' + esc(st + (n.text || '').replace(/\n/g, ' ')) + '</small></span>' +
+      '<span class="pbtn' + (hasS ? ' sch' : '') + '" role="button" data-sched="' + esc(n.id) + '" aria-label="ניהול זמנים" title="ניהול זמנים: מתי ההודעה תוצג">' + ico('clock') + '</span>' +
+      '<span class="pbtn' + (n.enabled === false ? ' on' : '') + '" role="button" data-pause="' + esc(n.id) + '" aria-label="כיבוי הודעה" title="' + (n.enabled === false ? 'כבויה - לחצו להפעלה' : 'כיבוי ההודעה') + '">' + ico('power') + '</span>' + ico('edit') + '</button>';
+  }).join('') : '<div class="empty">אין הודעות. לחצו על + להוספה</div>';
   h += layoutCard();
   h += '<div class="sec">עדכונים קצרים (שורה רצה בתחתית הלוח)</div>';
   d.messages.forEach(function (m, i) {
@@ -738,12 +748,301 @@ function adminLessons() {
 function adminMore() {
   return '<div class="hero"><div class="day">עוד</div></div>' +
     '<div class="card"><h3>חיבור</h3><div style="font-weight:600;word-break:break-all" class="t">' + esc(S.server) + '</div><div class="hint">מחובר כגבאי</div></div>' +
+    '<button class="btn sec2" data-go="screens">' + ico('monitor') + ' מסכים מתחלפים</button><div style="height:10px"></div>' +
     '<button class="btn sec2" data-q="preview">' + ico('eye') + ' תצוגת מתפלל</button><div style="height:10px"></div>' +
     '<a class="btn sec2" style="text-decoration:none" href="' + esc(S.server) + '/admin" target="_blank" rel="noopener">ממשק ניהול מלא (למחשב)</a>' +
     '<div class="hint">בממשק המלא אפשר לשנות עיצובים, התראות קוליות, תמונות ועוד.</div>' + installCard() +
     '<div style="height:14px"></div><button class="btn danger" id="bOut">יציאה מהניהול</button><div style="height:10px"></div><button class="btn sec2" id="bDis">החלפת שרת</button>';
 }
 function installCard() { return installBanner(); }
+/* ============ מסכים מתחלפים (עריכה לגבאי, בלי תמונות) ============ */
+function chkRow(id, title, sub, on) {
+  return '<label class="listrow" style="display:flex;align-items:center;gap:10px;cursor:pointer"><span class="nm"><b>' + esc(title) + '</b>' + (sub ? '<small style="white-space:normal">' + esc(sub) + '</small>' : '') + '</span><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px;flex:none"></label>';
+}
+function selHtml(id, opts, cur) { return '<select class="in" id="' + id + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; }
+function scrData() { return adminData && adminData.screens; }
+function scrFindM(id) { var d = scrData(); return d ? d.list.find(function (x) { return x.id === id; }) : null; }
+function scrIsBoard(type) { var d = scrData(); return !!(d && d.boardTypes.indexOf(type) >= 0); }
+function scrStatusM(s) {
+  if (!s.type) return 'לא נבחר סוג מסך, ולכן אינו מוצג';
+  if (!s.enabled) return 'כבוי';
+  if (s.expired) return 'הטיימר הסתיים, והמסך כבוי';
+  if (s.active) return 'מוצג בסבב · ' + s.duration + ' שניות';
+  if (s.type === 'yahrzeit' && s.inSched) return 'אין כרגע יארצייטים להצגה';
+  return 'מחוץ לזמני התצוגה, ולכן אינו מופיע כרגע';
+}
+function adminScreens() {
+  var d = scrData(); if (!d) return '<div class="empty">טוען...</div>';
+  var h = '<div class="hero"><div class="day">מסכים מתחלפים</div><div class="greg">מסכים נוספים שמתחלפים במסך הראשי · לחיצה לעריכה</div></div>';
+  h += '<button class="listrow' + (d.main.enabled ? '' : ' off') + '" data-scrmain="1"><span class="nm"><b>מסך 1 - מסך ראשי</b><small>' + (d.main.enabled ? 'מוצג ' + d.main.duration + ' שניות לפני מעבר למסך הבא' : 'כבוי (מוצג רק כשאין מסך נוסף פעיל)') + '</small></span>' +
+    '<span class="pbtn' + (d.main.enabled ? '' : ' on') + '" role="button" data-scrmainpow="1" aria-label="כיבוי המסך">' + ico('power') + '</span>' + ico('edit') + '</button>';
+  h += d.list.map(function (s) {
+    return '<button class="listrow' + (s.active ? '' : ' off') + '" data-scr="' + esc(s.id) + '"><span class="nm"><b>מסך ' + s.n + (s.name ? ' - ' + esc(s.name) : '') + '</b><small>' + esc(scrStatusM(s)) + '</small></span>' +
+      '<span class="pbtn' + (s.enabled ? '' : ' on') + '" role="button" data-scrpow="' + esc(s.id) + '" aria-label="כיבוי המסך" title="' + (s.enabled ? 'כיבוי המסך' : 'כבוי - לחצו להפעלה') + '">' + ico('power') + '</span>' + ico('edit') + '</button>';
+  }).join('');
+  if (!d.list.length) h += '<div class="empty">אין מסכים נוספים. לחצו על + להוספה</div>';
+  h += '<button class="btn sec2" data-scradd="1" style="margin-top:8px">' + ico('plus') + ' הוספת מסך</button>';
+  h += '<div class="hint">התמונות של המסכים לא נטענות כאן, כדי שהאפליקציה תישאר מהירה. אותן מוסיפים ועורכים בתוכנה במחשב.</div>';
+  return h;
+}
+function scrMainSheet() {
+  var m = scrData().main;
+  openSheet('<h2>מסך 1 - מסך ראשי</h2>' + chkRow('mE', 'המסך הראשי פעיל', 'המסך הראשי הוא הלוח הרגיל. כשהוא כבוי, הוא מוצג רק כשאין מסך נוסף פעיל.', m.enabled) +
+    '<label class="f">זמן הצגת המסך הראשי לפני מעבר למסך הבא (שניות)</label><input class="in" id="mD" type="number" min="3" max="3600" value="' + m.duration + '">' +
+    '<div style="height:18px"></div><button class="btn" id="fS">שמירה</button>', function () {
+      $('#fS').onclick = function () { op('screenMainSet', { enabled: $('#mE').checked, duration: $('#mD').value }, 'המסך הראשי עודכן'); };
+    });
+}
+function scrAddSheet() {
+  var d = scrData();
+  openSheet('<h2>מסך חדש</h2><label class="f">סוג המסך (הרקע)</label>' + selHtml('nT', [['', '— בחרו סוג מסך —']].concat(d.types), '') +
+    '<div class="hint">אחרי הבחירה ייפתחו שאר ההגדרות של המסך.</div><div style="height:18px"></div><button class="btn" id="fS">הוספת המסך</button>', function () {
+      $('#fS').onclick = async function () {
+        var t = $('#nT').value; if (!t) return toast('יש לבחור סוג מסך', true);
+        this.disabled = true;
+        try {
+          var r = await api('/api/m/admin/op', { body: { name: 'screenAdd', args: { type: t } } });
+          toast('המסך נוסף'); adminData = await api('/api/m/admin/data'); render(true); scrSheet(r.id);
+        } catch (e) { this.disabled = false; if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }
+      };
+    });
+}
+var DAYN = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+function scrSheet(id) {
+  var d = scrData(), s = scrFindM(id); if (!s) return;
+  var sch = s.schedule || {}, ck = s.clock || {};
+  var layOpts = function (type) { return scrIsBoard(type) ? d.layouts.mem : d.layouts.std; };
+  var h = '<h2>מסך ' + s.n + (s.name ? ' - ' + esc(s.name) : '') + '</h2>' +
+    chkRow('sE', 'הצג מסך זה', scrStatusM(s), s.enabled) +
+    '<label class="f">סוג המסך (הרקע)</label>' + selHtml('sTy', [['', '— בחרו סוג מסך —']].concat(d.types), s.type) +
+    '<div id="sCfg">' +
+    '<div class="sec">תזמון המסך</div>' +
+    '<label class="f">זמן הצגת המסך לפני מעבר למסך הבא (שניות)</label><input class="in" id="sDu" type="number" min="3" max="3600" value="' + s.duration + '">' +
+    '<label class="f">מתי המסך יוצג</label>' + selHtml('sM', [['always', 'תמיד (ללא תזמון)'], ['range', 'בזמנים שהגדרתי (תאריך ושעה)'], ['timer', 'טיימר לסיום ההצגה'], ['days', 'רק בימים מסוימים (חוזר מדי שבוע)']], sch.mode || 'always') +
+    '<div id="wRange"><label class="f">מתאריך ושעה</label><input class="in t" type="datetime-local" id="sFrom" value="' + esc(sch.from || '') + '"><label class="f">עד תאריך ושעה</label><input class="in t" type="datetime-local" id="sUntil" value="' + esc(sch.until || '') + '"></div>' +
+    '<div id="wTimer"><label class="f">הצג את המסך למשך (דקות)</label><input class="in" type="number" min="1" id="sTm" value="' + (sch.timerMinutes || 60) + '"></div>' +
+    '<div id="wDays"><label class="f">ימי ההצגה</label><div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:4px 0">' + DAYN.map(function (n, i) { return '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="sDay" value="' + i + '"' + ((sch.days || []).indexOf(i) >= 0 ? ' checked' : '') + ' style="width:20px;height:20px">' + n + '</label>'; }).join('') + '</div></div>' +
+    '<div id="wDaily"><div class="row2"><div><label class="f">רק בשעות: משעה</label><input class="in t" type="time" id="sDf" value="' + esc(sch.dailyFrom || '') + '"></div><div><label class="f">עד שעה</label><input class="in t" type="time" id="sDt" value="' + esc(sch.dailyUntil || '') + '"></div></div><div class="hint">לא חובה. אפשר להשאיר ריק.</div></div>' +
+    '<div id="wLay"><div class="sec">פריסת המסך</div><select class="in" id="sL"></select></div>' +
+    '<div id="wBg"><label class="f">צבע רקע החלוניות</label><input class="in" type="color" id="sBg" value="' + esc(s.panelBg || '#fdfbf7') + '" style="height:46px;padding:4px"></div>' +
+    '<div class="sec">שעון במסך זה</div>' +
+    '<label class="f">סוג שעון</label>' + selHtml('cM', [['none', 'ללא שעון'], ['analog', 'שעון מחוגים'], ['digital', 'שעון דיגיטלי']], ck.mode || 'none') +
+    '<div id="wAn"><label class="f">סגנון ספרות</label>' + selHtml('cN', [['roman', 'ספרות רומיות'], ['regular', 'ספרות רגילות'], ['hebrew', 'אותיות עבריות']], ck.numerals || 'roman') + '</div>' +
+    '<div id="wDg"><label class="f">תצוגת שעון דיגיטלי</label>' + selHtml('cF', [['full', 'מלא (יום, שעה ותאריך)'], ['timeOnly', 'שעה בלבד']], ck.format || 'full') +
+    '<label class="f">גודל גופן</label>' + selHtml('cS', [['x-small', 'קטן מאוד'], ['small', 'קטן'], ['medium', 'רגיל'], ['large', 'גדול'], ['x-large', 'גדול מאוד'], ['xx-large', 'גדול מאוד מאוד'], ['xxx-large', 'ענק']], ck.fontSize || 'medium') + '</div>' +
+    '<div id="wCc" class="row2"><div><label class="f">צבע רקע השעון</label><input class="in" type="color" id="cB" value="' + esc(ck.bgColor || '#EEDFAF') + '" style="height:46px;padding:4px"></div><div><label class="f">צבע הספרות</label><input class="in" type="color" id="cC" value="' + esc(ck.fontColor || '#795528') + '" style="height:46px;padding:4px"></div></div>' +
+    '</div>' +
+    '<div style="height:18px"></div><button class="btn" id="fS">שמירה</button>';
+  if (s.type === 'yahrzeit') h += '<div class="sec">יארצייטים</div><button class="btn sec2" id="bYz">' + ico('book') + ' ניהול רשימת היארצייטים (' + d.yahrzeit.entries.length + ')</button>';
+  else if (s.type) {
+    h += '<div class="sec">חלוניות המסך</div>' + s.panels.map(function (p) {
+      var kn = { prayers: 'תפילות', zmanim: 'זמני היום', lessons: 'שיעורים' }[p.kind];
+      var slotN = s.slotNames[p.slot];
+      var sub = (kn ? kn + ' · ' : '') + (slotN ? (Object.keys(s.slotNames).length > 1 ? slotN + ' · ' : '') : 'לא מוצגת בפריסה זו · ') + (p.kind === 'notice' ? (p.text || '').replace(/\n/g, ' ') : '');
+      return '<button class="listrow' + (p.enabled === false || !slotN ? ' off' : '') + '" data-scp="' + esc(p.id) + '"><span class="nm"><b>' + esc(s.memorial ? ('חלונית ' + p.slot) : (p.title || 'ללא כותרת')) + '</b><small>' + esc(sub) + '</small></span>' + ico('edit') + '</button>';
+    }).join('') + '<button class="btn sec2" id="bPAdd" style="margin-top:8px">' + ico('plus') + ' הוספת חלונית</button>';
+  }
+  h += '<div style="height:18px"></div><button class="btn danger" id="fR">מחיקת המסך</button>';
+  openSheet(h, function (sh) {
+    function ui() {
+      var t = $('#sTy').value, m = $('#sM').value, cm = $('#cM').value;
+      $('#sCfg').style.display = t ? '' : 'none';
+      $('#wRange').style.display = m === 'range' ? '' : 'none';
+      $('#wTimer').style.display = m === 'timer' ? '' : 'none';
+      $('#wDays').style.display = m === 'days' ? '' : 'none';
+      $('#wDaily').style.display = (m === 'range' || m === 'days') ? '' : 'none';
+      $('#wLay').style.display = t === 'yahrzeit' ? 'none' : '';
+      $('#wBg').style.display = scrIsBoard(t) ? 'none' : '';
+      $('#wAn').style.display = cm === 'analog' ? '' : 'none';
+      $('#wDg').style.display = cm === 'digital' ? '' : 'none';
+      $('#wCc').style.display = cm === 'none' ? 'none' : '';
+    }
+    function fillLay() {
+      var t = $('#sTy').value, opts = layOpts(t), cur = $('#sL').value || s.layout;
+      if (!opts.some(function (o) { return o[0] === cur; })) cur = opts[0][0];
+      $('#sL').innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+    }
+    fillLay(); ui();
+    $('#sTy').onchange = function () { fillLay(); ui(); };
+    $('#sM').onchange = ui; $('#cM').onchange = ui;
+    $('#fS').onclick = function () {
+      var t = $('#sTy').value;
+      var a = { id: id, enabled: $('#sE').checked, type: t };
+      if (t) {
+        a.duration = $('#sDu').value;
+        a.schedule = { mode: $('#sM').value, from: $('#sFrom').value, until: $('#sUntil').value, timerMinutes: $('#sTm').value, dailyFrom: $('#sDf').value, dailyUntil: $('#sDt').value, days: Array.prototype.map.call(sh.querySelectorAll('.sDay:checked'), function (c) { return +c.value; }) };
+        if (a.schedule.mode === 'range' && a.schedule.from && a.schedule.until && new Date(a.schedule.until) <= new Date(a.schedule.from)) return toast('שעת הסיום חייבת להיות אחרי שעת ההתחלה', true);
+        if (a.schedule.mode === 'days' && !a.schedule.days.length) return toast('יש לבחור לפחות יום אחד', true);
+        if (t !== 'yahrzeit') a.layout = $('#sL').value;
+        if (!scrIsBoard(t)) a.panelBg = $('#sBg').value;
+        a.clock = { mode: $('#cM').value, numerals: $('#cN').value, format: $('#cF').value, fontSize: $('#cS').value, bgColor: $('#cB').value, fontColor: $('#cC').value };
+      }
+      op('screenUpdate', a, t !== s.type && s.type ? 'סוג המסך הוחלף · הלוח מתעדכן' : 'המסך עודכן · הלוח מתעדכן');
+    };
+    sh.querySelectorAll('[data-scp]').forEach(function (b) { b.onclick = function () { scrPanelSheet(id, b.dataset.scp); }; });
+    var pa = $('#bPAdd'); if (pa) pa.onclick = function () { scrPanelSheet(id, null); };
+    var yb = $('#bYz'); if (yb) yb.onclick = yzSheet;
+    $('#fR').onclick = function () { confirmSheet('למחוק את המסך?', function () { op('screenDelete', { id: id }, 'המסך נמחק'); }); };
+  });
+}
+function richEdHtml(init) {
+  return '<div class="tb" id="tb">' +
+    '<button data-cmd="bold" aria-label="מודגש"><b>B</b></button><button data-cmd="italic" aria-label="נטוי"><i>I</i></button><button data-cmd="underline" aria-label="קו תחתון"><u>U</u></button>' +
+    '<span class="tbsep"></span><button data-al="justifyRight" aria-label="יישור לימין">' + ico('ar') + '</button><button data-al="justifyCenter" aria-label="מרכוז">' + ico('ac') + '</button><button data-al="justifyLeft" aria-label="יישור לשמאל">' + ico('al') + '</button>' +
+    '<span class="tbsep"></span><select id="tbSz" aria-label="גודל"><option value="">גודל</option><option value="s">קטן</option><option value="n">רגיל</option><option value="l">גדול</option><option value="x">גדול מאוד</option></select>' +
+    '<button data-clear="1" aria-label="ניקוי עיצוב">✕ ניקוי</button></div>' +
+    '<div class="tb" id="tbc">' + COLORS.map(function (c) { return '<button class="sw" data-col="' + c + '" style="background:' + c + '" aria-label="צבע"></button>'; }).join('') + '<button type="button" class="sw" id="tbMore" aria-label="עוד צבעים" title="עוד צבעים" style="background:conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)"></button></div>' +
+    '<div class="tb" id="tbc2" style="display:none;flex-wrap:wrap">' + MORE_COLORS.map(function (c) { return '<button class="sw" data-col="' + c + '" style="background:' + c + '" aria-label="צבע"></button>'; }).join('') + '</div>' +
+    '<div class="in ed" id="ed" contenteditable="true" dir="auto">' + init + '</div>';
+}
+function bindRichEd(sh) {
+  edSel = null; var ed = $('#ed');
+  try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
+  ['keyup', 'mouseup', 'touchend', 'input', 'blur'].forEach(function (ev) { ed.addEventListener(ev, function () { edSave(); edState(); }); });
+  sh.querySelectorAll('.tb button').forEach(function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    b.onclick = function () {
+      if (b.dataset.cmd) edRun(function () { document.execCommand(b.dataset.cmd, false, null); });
+      else if (b.dataset.al) edRun(function () { document.execCommand(b.dataset.al, false, null); });
+      else if (b.dataset.col) edRun(function () { document.execCommand('foreColor', false, b.dataset.col); });
+      else if (b.dataset.clear) edRun(function () { document.execCommand('removeFormat', false, null); document.execCommand('justifyRight', false, null); ed.querySelectorAll('[style]').forEach(function (x) { x.removeAttribute('style'); }); });
+    };
+  });
+  $('#tbMore').onclick = function () { var r = $('#tbc2'); r.style.display = r.style.display === 'none' ? 'flex' : 'none'; };
+  $('#tbSz').onchange = function () { var v = this.value; this.value = ''; if (v) edSize(v); };
+  return ed;
+}
+function typeOpts(cur) { var t = scrData().zmanTypes; return Object.keys(t).map(function (k) { return '<option value="' + esc(k) + '"' + (cur === k ? ' selected' : '') + '>' + esc(t[k]) + '</option>'; }).join(''); }
+function scrPanelSheet(sid, pid) {
+  var s = scrFindM(sid); if (!s) return;
+  var isNew = !pid, p = isNew ? { kind: 'notice', title: '', slot: +Object.keys(s.slotNames)[0] || 1, duration: 10, showTitle: !s.memorial, showFrame: true, showBackground: true, enabled: true, text: '', html: '', images: 0, kindFont: 28 } : s.panels.find(function (x) { return x.id === pid; });
+  if (!p) return;
+  var st = { prayers: (p.prayers || []).map(function (e) { return Object.assign({}, e); }), lessons: (p.lessons || []).map(function (e) { return Object.assign({}, e); }), zmanim: (p.zmanim || []).map(function (e) { return Object.assign({}, e); }) };
+  var slots = Object.keys(s.slotNames).map(function (k) { return [k, s.slotNames[k]]; });
+  if (!s.slotNames[p.slot]) slots.push([String(p.slot), 'לא מוצגת בפריסה הנוכחית']);
+  var init = p.html || esc(p.text || '').replace(/\n/g, '<br>');
+  var h = '<h2>' + (isNew ? 'חלונית חדשה' : 'עריכת חלונית') + ' · מסך ' + s.n + '</h2>' +
+    chkRow('pE', 'הצג חלונית זו', 'חלונית כבויה לא מוצגת במסך', p.enabled !== false) +
+    (s.kinds ? '<label class="f">סוג החלונית</label>' + selHtml('pK', [['notice', 'הודעות (טקסט)'], ['prayers', 'זמני תפילות'], ['zmanim', 'זמני היום בהלכה'], ['lessons', 'שיעורי תורה']], p.kind) : '') +
+    (s.memorial ? '' : '<label class="f">כותרת החלונית</label><input class="in" id="pT" value="' + esc(p.title) + '">') +
+    (slots.length > 1 ? '<label class="f">מיקום החלונית במסך</label>' + selHtml('pS', slots, p.slot) : '') +
+    '<label class="f">זמן הצגה (שניות)</label><input class="in" id="pD" type="number" min="2" max="3600" value="' + p.duration + '">' +
+    (s.memorial ? '' : chkRow('pST', 'הצג כותרת', '', p.showTitle !== false) + chkRow('pSF', 'הצג מסגרת', '', p.showFrame !== false) + chkRow('pSB', 'הצג רקע לחלונית', 'בלי רקע, החלונית שקופה', p.showBackground !== false)) +
+    '<div id="kNotice"><label class="f">תוכן החלונית <span style="font-weight:400">· בלי סימון, העיצוב חל על כל הטקסט</span></label>' + richEdHtml(init) +
+    (p.images ? '<div class="hint">בחלונית יש ' + p.images + (p.images === 1 ? ' תמונה' : ' תמונות') + '. את התמונות עורכים בתוכנה במחשב.</div>' : '') + '</div>' +
+    '<div id="kOther"><label class="f">גודל הטקסט בחלונית</label><input class="in" id="pF" type="number" min="12" max="120" value="' + (p.kindFont || 28) + '"><div id="kList"></div></div>' +
+    '<div style="height:18px"></div><button class="btn" id="fS">' + (isNew ? 'הוספת החלונית' : 'שמירה') + '</button>' +
+    (isNew ? '' : '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת החלונית</button>');
+  openSheet(h, function (sh) {
+    var ed = bindRichEd(sh);
+    function kind() { return $('#pK') ? $('#pK').value : 'notice'; }
+    function sync() {
+      sh.querySelectorAll('[data-k]').forEach(function (inp) {
+        var arr = st[inp.dataset.k], row = arr && arr[+inp.dataset.i]; if (!row) return;
+        row[inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value;
+      });
+    }
+    function drawList() {
+      var k = kind(), el = $('#kList'), h2 = '';
+      if (k === 'prayers' || k === 'lessons') {
+        var arr = st[k];
+        h2 = '<div class="sec">' + (k === 'prayers' ? 'תפילות בחלונית' : 'שיעורים בחלונית') + '</div>' + (arr.length ? arr.map(function (e, i) {
+          var a = k === 'prayers'
+            ? '<label class="f">שם התפילה</label><input class="in" data-k="prayers" data-i="' + i + '" data-f="name" value="' + esc(e.name) + '"><label class="f">חדר / מיקום (לא חובה)</label><input class="in" data-k="prayers" data-i="' + i + '" data-f="room" value="' + esc(e.room) + '">'
+            : '<label class="f">נושא / שם הרב</label><input class="in" data-k="lessons" data-i="' + i + '" data-f="topic" value="' + esc(e.topic) + '"><label class="f">יום</label><input class="in" data-k="lessons" data-i="' + i + '" data-f="day" value="' + esc(e.day) + '">';
+          var fx = !e.type || e.type === 'fixed';
+          return '<div class="card" style="margin:0 0 10px;padding:12px 14px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>' + (k === 'prayers' ? 'תפילה ' : 'שיעור ') + (i + 1) + '</b><span style="display:flex;gap:6px"><button class="pbtn" data-mv="-1" data-i="' + i + '" aria-label="למעלה">' + ico('up') + '</button><button class="pbtn" data-mv="1" data-i="' + i + '" aria-label="למטה">' + ico('down') + '</button><button class="pbtn on" data-rm="' + i + '" aria-label="הסרה">' + ico('trash') + '</button></span></div>' + a +
+            '<label class="f">מתי</label><select class="in" data-k="' + k + '" data-i="' + i + '" data-f="type" data-ty="1">' + typeOpts(e.type || 'fixed') + '</select>' +
+            (fx ? '<label class="f">שעה</label><input class="in t" type="time" data-k="' + k + '" data-i="' + i + '" data-f="time" value="' + esc(/^\d:/.test(e.time || '') ? '0' + e.time : (e.time || '')) + '">'
+                : '<label class="f">הפרש בדקות (מינוס = לפני, פלוס = אחרי)</label><input class="in t" type="number" data-k="' + k + '" data-i="' + i + '" data-f="offset" value="' + (e.offset || 0) + '">') + '</div>';
+        }).join('') : '<div class="empty" style="padding:14px">אין עדיין ' + (k === 'prayers' ? 'תפילות' : 'שיעורים') + ' בחלונית</div>') +
+          '<button class="btn sec2" id="kAdd">' + ico('plus') + (k === 'prayers' ? ' הוספת תפילה' : ' הוספת שיעור') + '</button>';
+      } else if (k === 'zmanim') {
+        h2 = '<div class="sec">זמני היום בחלונית</div><div class="hint" style="margin-top:0">' + (p.kind === 'zmanim' && p.zmanimOwn ? 'לחלונית זו יש הגדרות משלה.' : 'כרגע לפי ההגדרות הראשיות של זמני היום. שינוי כאן ישמור לחלונית הגדרות משלה.') + '</div>' +
+          (st.zmanim.length ? st.zmanim.map(function (z, i) {
+            return '<div class="card" style="margin:0 0 8px;padding:10px 12px"><label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" data-k="zmanim" data-i="' + i + '" data-f="visible"' + (z.visible ? ' checked' : '') + ' style="width:20px;height:20px">' + esc(z.base) + '</label>' +
+              '<div class="row2"><div><label class="f">שם לתצוגה</label><input class="in" data-k="zmanim" data-i="' + i + '" data-f="name" value="' + esc(z.name || z.base) + '"></div><div><label class="f">היסט (דקות)</label><input class="in t" type="number" data-k="zmanim" data-i="' + i + '" data-f="offset" value="' + (z.offset || 0) + '"></div></div></div>';
+          }).join('') + '<button class="btn sec2" id="kReset">חזרה להגדרות הראשיות</button>' : '<div class="hint">רשימת הזמנים תופיע אחרי השמירה.</div>');
+      }
+      el.innerHTML = h2;
+      el.querySelectorAll('[data-k]').forEach(function (inp) { inp.onchange = function () { sync(); if (inp.dataset.ty) drawList(); }; inp.oninput = sync; });
+      el.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { sync(); st[kind()].splice(+b.dataset.rm, 1); drawList(); }; });
+      el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { sync(); var a = st[kind()], i = +b.dataset.i, j = i + (+b.dataset.mv); if (j < 0 || j >= a.length) return; var t = a[i]; a[i] = a[j]; a[j] = t; drawList(); }; });
+      var ka = $('#kAdd'); if (ka) ka.onclick = function () { sync(); st[kind()].push(kind() === 'prayers' ? { name: 'תפילה חדשה', room: '', type: 'fixed', time: '12:00', offset: 0 } : { topic: 'שיעור תורה חדש', day: 'מדי יום', type: 'fixed', time: '20:00', offset: 0 }); drawList(); };
+      var kr = $('#kReset'); if (kr) kr.onclick = function () { st.zmanimReset = true; toast('בשמירה החלונית תחזור להגדרות הראשיות'); };
+    }
+    function ui() { var k = kind(); $('#kNotice').style.display = k === 'notice' ? '' : 'none'; $('#kOther').style.display = k === 'notice' ? 'none' : ''; drawList(); }
+    ui();
+    if ($('#pK')) $('#pK').onchange = function () {
+      sync();
+      var KT = { notice: 'הודעות ועדכונים', prayers: 'זמני תפילות', zmanim: 'זמני היום בהלכה', lessons: 'שיעורי תורה' }, t = $('#pT');
+      if (t && ['', 'הודעות ועדכונים', 'הודעות', 'זמני תפילות', 'זמני היום בהלכה', 'שיעורי תורה'].indexOf(t.value.trim()) >= 0) t.value = KT[this.value] || t.value;
+      ui();
+    };
+    $('#fS').onclick = async function () {
+      sync();
+      var k = kind(), a = { sid: sid, enabled: $('#pE').checked, duration: $('#pD').value };
+      if (s.kinds) a.kind = k;
+      if ($('#pT')) a.title = $('#pT').value.trim();
+      if ($('#pS')) a.slot = $('#pS').value;
+      if (!s.memorial) { a.showTitle = $('#pST').checked; a.showFrame = $('#pSF').checked; a.showBackground = $('#pSB').checked; }
+      if (k === 'notice') a.html = ed.innerHTML;
+      else {
+        a.kindFont = $('#pF').value;
+        if (k === 'prayers') a.prayers = st.prayers;
+        if (k === 'lessons') a.lessons = st.lessons;
+        if (k === 'zmanim') { if (st.zmanimReset) a.zmanimReset = true; else if (st.zmanim.length) a.zmanim = st.zmanim; }
+      }
+      if (!isNew) a.id = pid;
+      this.disabled = true;
+      var ok = await op(isNew ? 'screenPanelAdd' : 'screenPanelUpdate', a, isNew ? 'החלונית נוספה' : 'החלונית עודכנה');
+      if (ok) scrSheet(sid); else this.disabled = false;
+    };
+    var r = $('#fR'); if (r) r.onclick = function () { confirmSheet('למחוק את החלונית?', async function () { if (await op('screenPanelDelete', { sid: sid, id: pid }, 'החלונית נמחקה')) scrSheet(sid); }); };
+  });
+}
+function hebDay(n) {
+  if (n === 15) return 'ט"ו'; if (n === 16) return 'ט"ז';
+  var t = ['', 'י', 'כ', 'ל'][Math.floor(n / 10)], o = ' אבגדהוזחט'.charAt(n % 10).trim(), s0 = t + o;
+  return s0.length > 1 ? s0.slice(0, -1) + '"' + s0.slice(-1) : s0 + "'";
+}
+function yzSheet() {
+  var y = scrData().yahrzeit, days = []; for (var i = 1; i <= 30; i++) days.push([i, hebDay(i)]);
+  var h = '<h2>יארצייטים</h2><div class="hint" style="margin-top:0">מזינים שם ותאריך עברי פעם אחת, והמסך מציג "לעילוי נשמת" ביום המתאים בכל שנה.</div>' +
+    '<div class="sec">הגדרות התצוגה</div>' +
+    '<label class="f">מה להציג במסך</label>' + selHtml('yS', [['today', 'היארצייטים של היום (ובהגדרה גם של מחר)'], ['week', 'כל היארצייטים של השבוע הנוכחי']], y.scope) +
+    '<label class="f">פריסת המסך</label>' + selHtml('yL', [['auto', 'אוטומטית (לפי מספר השמות)'], ['m1', 'חלונית אחת'], ['m4', '4 חלוניות'], ['m5', '5 חלוניות'], ['m6', '6 חלוניות'], ['m12', '12 חלוניות']], y.layout) +
+    chkRow('yT', 'הצג גם את היארצייטים של מחר', 'תזכורת מראש', y.showTomorrow) + chkRow('yN', 'הצג גם בחלונית "הודעות ועדכונים"', '', y.inNotices) +
+    '<button class="btn sec2" id="yOpt">שמירת הגדרות התצוגה</button>' +
+    '<div class="sec">הוספת יארצייט</div><label class="f">שם (כפי שיוצג על הלוח)</label><input class="in" id="yNm" placeholder="לדוגמה: ר\' משה בן אברהם ז&quot;ל">' +
+    '<div class="row2"><div><label class="f">יום בחודש</label>' + selHtml('yD', days, 1) + '</div><div><label class="f">חודש עברי</label>' + selHtml('yM', y.months.map(function (m) { return [m, m]; }), y.months[0]) + '</div></div>' +
+    '<div style="height:10px"></div><button class="btn" id="yAdd">' + ico('plus') + ' הוספת היארצייט</button>' +
+    '<label class="f">הוספה מהירה של רשימה (שורה לכל יארצייט)</label><textarea class="in" id="yBulk" rows="4" placeholder="ר\' משה בן אברהם ז&quot;ל - י&quot;ד תשרי"></textarea><div class="hint">בכל שורה: שם, ובסופה היום והחודש העבריים.</div>' +
+    '<button class="btn sec2" id="yBulkB">הוספת הרשימה</button>' +
+    '<div class="sec">הרשימה (' + y.entries.length + ') · לפי היארצייט הקרוב</div>' +
+    (y.entries.length ? y.entries.map(function (e) { return '<div class="listrow"><span class="nm"><b>' + esc(e.name) + '</b><small style="white-space:normal">' + esc(e.date) + (e.next ? ' · הבא: ' + esc(e.next) : '') + '</small></span><button class="pbtn on" data-yzdel="' + esc(e.id) + '" aria-label="מחיקה">' + ico('trash') + '</button></div>'; }).join('') : '<div class="empty">עדיין לא הוזנו יארצייטים</div>');
+  openSheet(h, function (sh) {
+    $('#yOpt').onclick = function () { op('yahrzeitOptions', { scope: $('#yS').value, layout: $('#yL').value, showTomorrow: $('#yT').checked, inNotices: $('#yN').checked }, 'ההגדרות נשמרו', true); };
+    $('#yAdd').onclick = async function () {
+      var nm = $('#yNm').value.trim(); if (!nm) return toast('יש להזין שם', true);
+      if (await op('yahrzeitAdd', { name: nm, day: $('#yD').value, month: $('#yM').value }, 'היארצייט נוסף')) yzSheet();
+    };
+    $('#yBulkB').onclick = async function () {
+      var t = $('#yBulk').value.trim(); if (!t) return toast('הדביקו שורה לכל יארצייט', true);
+      try {
+        var r = await api('/api/m/admin/op', { body: { name: 'yahrzeitBulkAdd', args: { text: t } } });
+        adminData = await api('/api/m/admin/data'); render(true); yzSheet();
+        if (r.bad && r.bad.length) { $('#yBulk').value = r.bad.join('\n'); toast('נוספו ' + r.added + '. ' + r.bad.length + ' שורות לא זוהו ונשארו בתיבה', true); }
+        else toast('נוספו ' + r.added + ' יארצייטים');
+      } catch (e) { if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }
+    };
+    sh.querySelectorAll('[data-yzdel]').forEach(function (b) { b.onclick = function () {
+      var e = y.entries.find(function (x) { return x.id === b.dataset.yzdel; });
+      confirmSheet('למחוק את היארצייט של "' + (e ? e.name : '') + '"?', async function () { if (await op('yahrzeitDelete', { id: b.dataset.yzdel }, 'היארצייט נמחק')) yzSheet(); });
+    }; });
+  });
+}
+
 
 /* ============ גרירה לסידור ============ */
 function enableDrag(listEl) {
@@ -814,6 +1113,12 @@ function bind() {
     var n = adminData.notices.find(function (x) { return x.id === e.dataset.pause; }), was = !!(n && n.enabled === false);
     op('noticeUpdate', { id: e.dataset.pause, enabled: was }, was ? 'ההודעה הופעלה בלוח' : 'ההודעה כובתה ולא תוצג בלוח', true);
   }; });
+  app.querySelectorAll('[data-scrmain]').forEach(function (e) { e.onclick = scrMainSheet; });
+  app.querySelectorAll('[data-scrmainpow]').forEach(function (e) { e.onclick = function (ev) { ev.stopPropagation(); ev.preventDefault(); var on = !scrData().main.enabled; op('screenMainSet', { enabled: on }, on ? 'המסך הראשי הופעל' : 'המסך הראשי כובה', true); }; });
+  app.querySelectorAll('[data-scr]').forEach(function (e) { e.onclick = function () { scrSheet(e.dataset.scr); }; });
+  app.querySelectorAll('[data-scrpow]').forEach(function (e) { e.onclick = function (ev) { ev.stopPropagation(); ev.preventDefault(); var s0 = scrFindM(e.dataset.scrpow); if (!s0) return; op('screenUpdate', { id: s0.id, enabled: !s0.enabled }, s0.enabled ? 'המסך כובה' : 'המסך הופעל', true); }; });
+  app.querySelectorAll('[data-scradd]').forEach(function (e) { e.onclick = scrAddSheet; });
+  app.querySelectorAll('[data-sched]').forEach(function (e) { e.onclick = function (ev) { ev.stopPropagation(); ev.preventDefault(); schedSheet(e.dataset.sched); }; });
   app.querySelectorAll('[data-lay]').forEach(function (e) { e.onclick = function () { op('noticeLayoutSet', { layout: +e.dataset.lay }, 'הפריסה עודכנה · הלוח מתעדכן', true); }; });
   app.querySelectorAll('[data-msg]').forEach(function (e) { e.onclick = function () { tickerSheet(+e.dataset.msg); }; });
   app.querySelectorAll('[data-prayer]').forEach(function (e) { e.onclick = function () { prayerSheet(+e.dataset.prayer); }; });
@@ -893,15 +1198,44 @@ function paletteColors() {
   [32, 46, 62].forEach(function (l) { for (var h = 0; h < 360; h += 30) out.push(hsl2hex(h, 75, l)); });
   return out;
 }
+// GIF נשלח כמו שהוא (כדי שההנפשה תישמר). תמונה עם חלקים שקופים נשמרת כ-PNG (ולא JPEG),
+// כדי שהכתב של ההודעה ייראה דרך החלקים השקופים, בדיוק כמו בהעלאה מהתוכנה עצמה.
+var GIF_MAX = 9.5e6;
+function readDataUrl(file) {
+  return new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(String(r.result || '')); }; r.onerror = function () { bad(new Error('לא ניתן לקרוא את התמונה')); }; r.readAsDataURL(file); });
+}
+function hasAlpha(ctx, w, h) {
+  try {
+    var d = ctx.getImageData(0, 0, w, h).data;
+    for (var i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+  } catch (e) { return true; }
+  return false;
+}
 function prepImage(file) {
+  var isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+  if (isGif) {
+    if (file.size > GIF_MAX) return Promise.reject(new Error('קובץ ה-GIF גדול מדי (עד ' + Math.floor(GIF_MAX / 1e6) + ' MB)'));
+    return readDataUrl(file).then(function (u) { return u.replace(/^data:[^;,]*;/, 'data:image/gif;'); });
+  }
   return new Promise(function (ok, bad) {
     var url = URL.createObjectURL(file), im = new Image();
     im.onload = function () {
-      var k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
-      var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      var out = file.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
-      if (out.length > 5e6) out = c.toDataURL('image/jpeg', 0.72);
+      var maxSide = 1600, out = '', alpha = null;
+      for (var tries = 0; tries < 5; tries++) {
+        var k = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        var cx = c.getContext('2d'); cx.drawImage(im, 0, 0, c.width, c.height);
+        if (alpha === null) alpha = /png|webp|svg|avif/i.test(file.type || '') ? hasAlpha(cx, c.width, c.height) : false;
+        if (alpha) {
+          out = c.toDataURL('image/png');
+          if (out.length <= 6e6) break;
+          maxSide = Math.round(maxSide * 0.75);       // שקוף וגדול מדי: מקטינים ולא עוברים ל-JPEG (שהיה מבטל את השקיפות)
+        } else {
+          out = c.toDataURL('image/jpeg', 0.85);
+          if (out.length > 5e6) out = c.toDataURL('image/jpeg', 0.72);
+          break;
+        }
+      }
       URL.revokeObjectURL(url); ok(out);
     };
     im.onerror = function () { URL.revokeObjectURL(url); bad(new Error('לא ניתן לקרוא את התמונה')); };
@@ -943,7 +1277,7 @@ function noticeSheet(id) {
     '<input type="file" id="imFile" accept="image/*" style="display:none">' +
     '<div id="imPre" style="display:none;margin-top:10px"><img id="imThumb" alt="" style="max-width:100%;max-height:120px;border-radius:10px;display:block;margin:0 auto"></div>' +
     '<label class="f">גודל התמונה בחלונית</label><div class="seg" id="imSeg"><button data-p="full">מלא</button><button data-p="half-right">חצי ימין</button><button data-p="half-left">חצי שמאל</button></div>' +
-    '<div class="hint">התמונה נשלחת ללוח בלבד ואינה נשמרת באפליקציה.</div></div>' +
+    '<div class="hint">אפשר גם תמונה מונפשת (GIF). בתמונה עם רקע שקוף, הכתב של ההודעה נראה דרך החלקים השקופים. התמונה נשלחת ללוח בלבד ואינה נשמרת באפליקציה.</div></div>' +
     '<div style="height:18px"></div><button class="btn" id="fS">' + (id ? 'שמירה' : 'פרסום בלוח') + '</button>' +
     (id ? '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת ההודעה</button>' : ''), function (sh) {
       edSel = null; var ed = $('#ed');
@@ -1027,6 +1361,51 @@ function noticeSheet(id) {
         } catch (e) { btn.disabled = false; if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }
       };
       var r = $('#fR'); if (r) r.onclick = function () { confirmSheet('למחוק את ההודעה?', function () { op('noticeDelete', { id: id }, 'ההודעה נמחקה'); }); };
+    });
+}
+/* ----- ניהול זמנים להודעה ----- */
+function dtShiftDay(v) {
+  var d = new Date(v); if (isNaN(d)) return '';
+  d.setDate(d.getDate() + 1);
+  var z = function (n) { return ('0' + n).slice(-2); };
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
+}
+function schedSheet(id) {
+  var n = adminData.notices.find(function (x) { return x.id === id; }); if (!n) return;
+  var rows = (n.schedule || []).map(function (r) { return { from: r.from || '', until: r.until || '' }; });
+  openSheet('<h2>ניהול זמנים</h2><div class="hint" style="margin-top:0"><b>' + esc(n.title || 'הודעה ללא כותרת') + '</b><br>ההודעה תוצג רק בטווחים שתבחרו. בלי טווחים, היא מוצגת תמיד. הודעה כבויה לא מוצגת גם בתוך טווח.</div>' +
+    '<div id="schL" style="margin-top:12px"></div>' +
+    '<button class="btn sec2" id="schAdd">' + ico('plus') + ' הוספת טווח זמנים</button>' +
+    '<div style="height:18px"></div><button class="btn" id="schS">שמירה</button>', function (sh) {
+      function sync() { sh.querySelectorAll('[data-f]').forEach(function (inp) { var r = rows[+inp.dataset.i]; if (r) r[inp.dataset.f] = String(inp.value || '').slice(0, 16); }); }
+      function draw() {
+        $('#schL').innerHTML = rows.length ? rows.map(function (r, i) {
+          return '<div class="card" style="margin:0 0 10px;padding:12px 14px">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>טווח ' + (i + 1) + '</b><button class="btn danger" data-rm="' + i + '" style="width:auto;padding:8px 14px;font-size:14px">' + ico('trash') + ' הסרה</button></div>' +
+            '<label class="f">מתאריך ושעה</label><input class="in t" type="datetime-local" data-f="from" data-i="' + i + '" value="' + esc(r.from) + '">' +
+            '<label class="f">עד תאריך ושעה</label><input class="in t" type="datetime-local" data-f="until" data-i="' + i + '" value="' + esc(r.until) + '"></div>';
+        }).join('') : '<div class="empty" style="padding:16px">אין טווחי זמנים. ההודעה מוצגת תמיד.</div>';
+        sh.querySelectorAll('[data-f]').forEach(function (inp) { inp.onchange = sync; inp.oninput = sync; });
+        sh.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { sync(); rows.splice(+b.dataset.rm, 1); draw(); }; });
+      }
+      draw();
+      $('#schAdd').onclick = function () {
+        sync();
+        var last = rows[rows.length - 1];
+        rows.push(last ? { from: dtShiftDay(last.from), until: dtShiftDay(last.until) } : { from: '', until: '' });
+        draw();
+        var ins = sh.querySelectorAll('[data-f="from"]'); if (ins.length) ins[ins.length - 1].scrollIntoView({ block: 'center', behavior: 'smooth' });
+      };
+      $('#schS').onclick = async function () {
+        sync();
+        var list = rows.filter(function (r) { return r.from || r.until; });
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].from && list[i].until && new Date(list[i].until) <= new Date(list[i].from)) return toast('בטווח ' + (i + 1) + ' שעת הסיום חייבת להיות אחרי שעת ההתחלה', true);
+        }
+        this.disabled = true;
+        var ok = await op('noticeScheduleSet', { id: id, schedule: list }, list.length ? 'הזמנים נשמרו · ההודעה תוצג רק בטווחים' : 'הזמנים נמחקו · ההודעה מוצגת תמיד');
+        if (!ok) this.disabled = false;
+      };
     });
 }
 function confirmSheet(q, yes) {

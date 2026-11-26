@@ -3388,6 +3388,28 @@ if (window.__PREVIEW) {
         </div>
     </div>
 
+    <!-- ניהול זמנים להודעה: הטווחים (מתאריך ושעה עד תאריך ושעה) שבהם ההודעה מוצגת -->
+    <div id="notice-sched-modal" class="modal-overlay ds" style="z-index: 100012;">
+        <div class="modal-content ds-dialog" role="dialog" aria-labelledby="notice-sched-title" style="max-width: 40rem;">
+            <div class="ds-dialog-head">
+                <h3 id="notice-sched-title">ניהול זמנים להודעה</h3>
+                <button type="button" class="icon-btn" onclick="closeNoticeScheduleDialog()" title="סגירה" aria-label="סגירה"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-close"/></svg></button>
+            </div>
+            <div class="ds-dialog-body">
+                <p class="field-hint">בחרו מתי ההודעה תוצג. אפשר להוסיף כמה טווחים שרוצים. מחוץ לטווחים ההודעה לא מוצגת. בלי טווחים בכלל, ההודעה מוצגת תמיד. הודעה כבויה לא מוצגת גם בתוך טווח.</p>
+                <div id="notice-sched-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <div class="btn-row">
+                    <button type="button" class="btn btn-ghost" onclick="noticeSchedAddRow()"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-plus"/></svg>הוספת טווח זמנים</button>
+                </div>
+                <div class="status-text" id="notice-sched-status"></div>
+                <div class="btn-row">
+                    <button type="button" class="btn btn-primary" onclick="saveNoticeScheduleDialog()">שמירה</button>
+                    <button type="button" class="btn btn-subtle" onclick="closeNoticeScheduleDialog()">ביטול</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- הודעה/אישור בתוך הדף. ה-alert/confirm של הדפדפן משאירים את חלון התוכנה בלי פוקוס מקלדת,
          ואז אי אפשר להקליד בשום שדה עד שיוצאים מהתוכנה -->
     <div id="ui-dialog" class="modal-overlay ds" style="z-index: 200010;">
@@ -3909,10 +3931,14 @@ if (window.__PREVIEW) {
 
                         <!-- הגדרות החלונית הנבחרת -->
                         <div id="selected-panel-editor" class="sub-group">
-                            <label class="switch-row" id="panel-enabled-row">
-                                <span class="switch-text">הצג הודעה זו במסך</span>
-                                <input type="checkbox" class="sw" id="panel-enabled" checked onchange="updateActivePanelConfig()">
-                            </label>
+                            <div class="btn-row" style="align-items: center; gap: 12px; justify-content: flex-start;">
+                                <label class="switch-row" id="panel-enabled-row" style="flex: 0 1 auto;">
+                                    <span class="switch-text">הצג הודעה זו במסך</span>
+                                    <input type="checkbox" class="sw" id="panel-enabled" checked onchange="updateActivePanelConfig()">
+                                </label>
+                                <button type="button" class="btn btn-ghost" id="btn-panel-schedule" onclick="openNoticeScheduleDialog()" title="בחירת התאריכים והשעות שבהם ההודעה תוצג"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-clock"/></svg>ניהול זמנים</button>
+                            </div>
+                            <p class="note" id="panel-schedule-hint" style="display: none;"></p>
                             <p class="field-hint">הודעה כבויה לא מוצגת על המסך ולא באפליקציה, אבל נשארת שמורה כאן ואפשר להפעיל אותה שוב בכל רגע.</p>
                             <p class="field-hint" id="panel-special-hint" style="display: none;"></p>
                             <div class="btn-row" style="justify-content: space-between;">
@@ -10225,9 +10251,135 @@ if (window.__PREVIEW) {
             return slot === 1 ? 'drop-zone' : ('drop-zone-' + slot);
         }
 
+        /* ---------- ניהול זמנים להודעה ----------
+           p.schedule = [{ from: 'YYYY-MM-DDTHH:MM', until: 'YYYY-MM-DDTHH:MM' }, ...]
+           בלי טווחים: ההודעה מוצגת תמיד. עם טווחים: רק בתוכם. הודעה כבויה לא מוצגת בכל מקרה. */
+        const NOTICE_SCHED_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+        function noticeSchedRanges(p) {
+            return (p && Array.isArray(p.schedule)) ? p.schedule.filter(r => r && (r.from || r.until)) : [];
+        }
+        function noticeInSchedule(p, nowDate) {
+            const rs = noticeSchedRanges(p);
+            if (!rs.length) return true;
+            const t = (nowDate || new Date()).getTime();
+            return rs.some(r => {
+                const f = r.from ? Date.parse(r.from) : NaN, u = r.until ? Date.parse(r.until) : NaN;
+                if (!isNaN(f) && t < f) return false;
+                if (!isNaN(u) && t >= u) return false;
+                return true;
+            });
+        }
+        function noticeIsShown(p) { return !!p && p.enabled !== false && noticeInSchedule(p); }
+        // ניקוי רשימה שהגיעה מהטלפון או מהחלון: רק תאריכים תקינים, "עד" אחרי "מ", ממוין לפי ההתחלה
+        function normalizeNoticeSchedule(list) {
+            const out = [];
+            (Array.isArray(list) ? list : []).slice(0, 500).forEach(r => {
+                if (!r || typeof r !== 'object') return;
+                const from = NOTICE_SCHED_RE.test(String(r.from || '')) ? String(r.from) : '';
+                const until = NOTICE_SCHED_RE.test(String(r.until || '')) ? String(r.until) : '';
+                if (!from && !until) return;
+                if (from && until && Date.parse(until) <= Date.parse(from)) throw new Error('בטווח ' + (out.length + 1) + ' שעת הסיום חייבת להיות אחרי שעת ההתחלה');
+                out.push({ from, until });
+            });
+            out.sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+            return out;
+        }
+        function fmtSchedDate(v) {
+            const d = new Date(v);
+            if (isNaN(d)) return '';
+            return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+        }
+        function noticeScheduleSummary(p) {
+            const rs = noticeSchedRanges(p);
+            if (!rs.length) return '';
+            const now = Date.now();
+            const future = rs.filter(r => !r.until || Date.parse(r.until) > now);
+            let txt = 'מתוזמנת: ' + rs.length + (rs.length === 1 ? ' טווח זמנים' : ' טווחי זמנים') + '. ';
+            if (p.enabled === false) txt += 'ההודעה כבויה, ולכן לא מוצגת גם בתוך הטווחים.';
+            else if (noticeInSchedule(p)) txt += 'כרגע: מוצגת.';
+            else if (future.length) { const nx = future.find(r => r.from && Date.parse(r.from) > now); txt += 'כרגע: לא מוצגת.' + (nx ? ' תוצג שוב ב-' + fmtSchedDate(nx.from) + '.' : ''); }
+            else txt += 'כל הטווחים הסתיימו, ולכן ההודעה לא מוצגת.';
+            return txt;
+        }
+        function updateNoticeScheduleHint() {
+            const el = document.getElementById('panel-schedule-hint'), btn = document.getElementById('btn-panel-schedule');
+            const p = (typeof getActiveNoticePanel === 'function') ? getActiveNoticePanel() : null;
+            const txt = p ? noticeScheduleSummary(p) : '';
+            if (el) { el.textContent = txt; el.style.display = txt ? '' : 'none'; }
+            if (btn) { btn.style.borderColor = txt ? 'var(--accent)' : ''; btn.style.color = txt ? 'var(--accent)' : ''; btn.style.background = txt ? 'var(--accent-soft)' : ''; }
+        }
+        let noticeSchedEditId = null;
+        function noticeSchedRowHtml(r) {
+            return '<div class="notice-sched-row grid cols-2" style="align-items: end; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px;">' +
+                '<label class="field"><span class="field-label">מתאריך ושעה</span><input type="datetime-local" class="ns-from" value="' + escapeHtml(r.from || '') + '"></label>' +
+                '<div style="display: flex; gap: 8px; align-items: end;"><label class="field" style="flex: 1;"><span class="field-label">עד תאריך ושעה</span><input type="datetime-local" class="ns-until" value="' + escapeHtml(r.until || '') + '"></label>' +
+                '<button type="button" class="btn btn-danger" onclick="this.closest(\'.notice-sched-row\').remove()" title="הסרת הטווח" aria-label="הסרת הטווח"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-trash"/></svg></button></div></div>';
+        }
+        function noticeSchedAddRow() {
+            const list = document.getElementById('notice-sched-list');
+            if (!list) return;
+            const rows = list.querySelectorAll('.notice-sched-row');
+            const last = rows.length ? rows[rows.length - 1] : null;
+            // טווח חדש מתחיל ביום שאחרי הטווח האחרון, באותן שעות (נוח כשמוסיפים כמה ימים ברצף)
+            let from = '', until = '';
+            if (last) {
+                const shift = v => { const d = new Date(v); if (isNaN(d)) return ''; d.setDate(d.getDate() + 1); const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+                from = shift(last.querySelector('.ns-from').value); until = shift(last.querySelector('.ns-until').value);
+            }
+            list.insertAdjacentHTML('beforeend', noticeSchedRowHtml({ from, until }));
+        }
+        function openNoticeScheduleDialog() {
+            const p = (typeof getActiveNoticePanel === 'function') ? getActiveNoticePanel() : null;
+            if (!p) return;
+            noticeSchedEditId = p.id;
+            const t = document.getElementById('notice-sched-title');
+            if (t) t.textContent = 'ניהול זמנים: ' + (p.title || 'הודעה ללא כותרת');
+            const list = document.getElementById('notice-sched-list');
+            const rs = noticeSchedRanges(p);
+            list.innerHTML = rs.map(noticeSchedRowHtml).join('');
+            if (!rs.length) noticeSchedAddRow();
+            const st = document.getElementById('notice-sched-status'); if (st) { st.textContent = ''; st.classList.remove('status-error'); }
+            document.getElementById('notice-sched-modal').style.display = 'flex';
+        }
+        function closeNoticeScheduleDialog() {
+            document.getElementById('notice-sched-modal').style.display = 'none';
+            noticeSchedEditId = null;
+        }
+        function saveNoticeScheduleDialog() {
+            const p = (noticesSettings.panels || []).find(x => x.id === noticeSchedEditId);
+            const st = document.getElementById('notice-sched-status');
+            if (!p) { closeNoticeScheduleDialog(); return; }
+            const raw = Array.from(document.querySelectorAll('#notice-sched-list .notice-sched-row')).map(row => ({ from: row.querySelector('.ns-from').value, until: row.querySelector('.ns-until').value }));
+            let list;
+            try { list = normalizeNoticeSchedule(raw); }
+            catch (e) { if (st) { st.textContent = e.message; st.classList.add('status-error'); } return; }
+            if (list.length) p.schedule = list; else delete p.schedule;
+            localStorage.setItem('noticesSettings', JSON.stringify(noticesSettings));
+            closeNoticeScheduleDialog();
+            noticeSchedSig = null;
+            startNoticesRotation();
+            try { renderNoticePanelsNav(); } catch (e) { /* לא קריטי */ }
+            updateNoticeScheduleHint();
+            try { updateLiveNoticePreview(); } catch (e) { /* לא קריטי */ }
+        }
+        // בדיקה כל כמה שניות: כשהודעה נכנסת לטווח או יוצאת ממנו, הסבב מתעדכן
+        let noticeSchedSig = null;
+        function noticeSchedTick() {
+            try {
+                const sig = (noticesSettings.panels || []).filter(p => noticeSchedRanges(p).length).map(p => p.id + ':' + (noticeInSchedule(p) ? 1 : 0)).join(',');
+                if (noticeSchedSig !== null && sig !== noticeSchedSig) {
+                    startNoticesRotation();
+                    const m = document.getElementById('settings-modal');
+                    if (m && m.style.display === 'flex') { try { renderNoticePanelsNav(); } catch (e) {} updateNoticeScheduleHint(); }
+                }
+                noticeSchedSig = sig;
+            } catch (e) { /* לא קריטי */ }
+        }
+        setInterval(noticeSchedTick, 15000);
+
         // ברירת מחדל: רק הודעות פעילות (לתצוגה). includeDisabled = גם הודעות כבויות (לבניית הפריסה)
         function getPanelsForSlot(slot, includeDisabled) {
-            const panels = (noticesSettings.panels || []).filter(p => panelSlotNow(p) === slot && (includeDisabled || p.enabled !== false));
+            const panels = (noticesSettings.panels || []).filter(p => panelSlotNow(p) === slot && (includeDisabled || noticeIsShown(p)));
             return panels.length ? panels : null;
         }
 
@@ -10259,7 +10411,8 @@ if (window.__PREVIEW) {
         function noticePanelNavLabel(p, idx) {
             const slotName = getSlotName(panelSlotNow(p));
             const tag = !slotName ? ' — לא מוצגת בפריסה זו' : (noticesLayoutNow() !== '100' ? ` · ${slotName}` : '');
-            return `חלונית ${idx + 1}: ${p.title || 'ללא כותרת'}${tag}${p.enabled === false ? ' · כבויה' : ''}`;
+            const sched = (p.enabled !== false && noticeSchedRanges(p).length) ? (noticeInSchedule(p) ? ' · מתוזמנת' : ' · מתוזמנת (לא מוצגת כעת)') : '';
+            return `חלונית ${idx + 1}: ${p.title || 'ללא כותרת'}${tag}${p.enabled === false ? ' · כבויה' : ''}${sched}`;
         }
 
         function newNoticePanel(title, slot, text) {
@@ -10552,6 +10705,7 @@ if (window.__PREVIEW) {
             document.getElementById('panel-show-frame').checked = p.showFrame !== false;
             document.getElementById('panel-show-bg').checked = p.showBackground !== false;
             { const en = document.getElementById('panel-enabled'); if (en) en.checked = p.enabled !== false; }
+            updateNoticeScheduleHint();
             { const sh = document.getElementById('panel-special-hint');
               if (sh) {
                   const isRv = p.special === 'remoteView';
@@ -10604,6 +10758,7 @@ if (window.__PREVIEW) {
             p.showFrame = document.getElementById('panel-show-frame').checked;
             p.showBackground = document.getElementById('panel-show-bg').checked;
             { const en = document.getElementById('panel-enabled'); if (en) p.enabled = en.checked; }
+            try { updateNoticeScheduleHint(); } catch (e) { /* לא קריטי */ }
             delete p.showCorners;
             const oldSlot = p.slot || 1;
             const slotSelect = document.getElementById('panel-slot-select');
@@ -15410,7 +15565,7 @@ function filterImagesByActivePanelForSlot(slot) {
             return texts.map((t, i) => ({ path: `${dirPath}/${String(n - i).padStart(3, '0')}.tts`, text: t }));
         }
         function ymNoticesFiles(base) {
-            const texts = (noticesSettings.panels || []).filter(p => p.enabled !== false).map(ymNoticeSpeech).filter(Boolean);
+            const texts = (noticesSettings.panels || []).filter(noticeIsShown).map(ymNoticeSpeech).filter(Boolean);
             return ymNumberedFiles(`${base}/6`, texts.length ? texts : ['אין הודעות כרגע.']);
         }
         function ymActiveHolidayScreen() {
@@ -20907,7 +21062,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (n) next = { name: n.prayer.name || n.prayer.room || 'מניין', room: n.prayer.room || '', time: n.timeStr, minutes: Math.round(n.diff / 60000), sec: Math.round(n.diff / 1000) };
             } catch (e) { next = null; }
             var now = getShiftedNow();
-            var panels = (noticesSettings.panels || []).filter(function (p) { return !p.special && p.enabled !== false; }).map(function (p) {
+            var panels = (noticesSettings.panels || []).filter(function (p) { return !p.special && noticeIsShown(p); }).map(function (p) {
                 return { id: p.id, title: p.title || '', text: panelText(p), html: panelHtmlOut(p), base: panelBase(p), duration: p.duration || 10 };
             });
             return JSON.stringify({
@@ -20991,20 +21146,125 @@ function filterImagesByActivePanelForSlot(slot) {
             if (!p || (kind === 'prayers' ? p.kind !== 'prayers' : (p.kind && p.kind !== 'notice'))) throw new Error('החלונית לא נמצאה');
             return { sc: sc, p: p };
         }
+        // ---- לשונית מסכים: עריכה מהנייד (בלי תמונות, כדי לא להכביד על הטעינה) ----
+        var SCR_STD_LAYOUT_NAMES = [['100', 'חלונית אחת (100%)'], ['50-50', '2 חלוניות זו לצד זו (50%-50%)'], ['50-25-25', 'חלונית 50% + 2 חלוניות 25%-25%'], ['25-25-25-25', '4 חלוניות שוות (25% כל אחת)']];
+        var SCR_HHMM = /^\d{2}:\d{2}$/, SCR_DTL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+        function scrPanelAdminData(sc, p) {
+            var kind = scrPanelKind(p), eh = '';
+            if (kind === 'notice') { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } }
+            var o = { id: p.id, kind: kind, title: p.title || '', slot: p.slot || 1, duration: p.duration || 10, showTitle: p.showTitle !== false, showFrame: p.showFrame !== false, showBackground: p.showBackground !== false, enabled: p.enabled !== false, text: kind === 'notice' ? panelText(p) : '', html: eh, images: (p.images || []).length, kindFont: p.kindFont || 28 };
+            if (kind === 'prayers') o.prayers = (p.prayers || []).map(function (e) { var c = ''; try { c = calculatePrayerTime(Object.assign({}, e, { group: 'chol' })); } catch (x) {} return { name: e.name || '', room: e.room || '', type: e.type || 'fixed', time: e.time || '', offset: parseInt(e.offset, 10) || 0, calc: c }; });
+            if (kind === 'lessons') o.lessons = (p.lessons || []).map(function (l) { var c = ''; try { c = (!l.type || l.type === 'fixed') ? (l.time || '') : calculatePrayerTime(l); } catch (x) {} return { topic: l.topicRabbi || '', day: l.day || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, calc: c }; });
+            if (kind === 'zmanim') {
+                var main = appSettings.zmanimCustom || {}, own = p.zmanimCustom || null;
+                o.zmanimOwn = !!own;
+                o.zmanim = Object.keys(zmanimNamesMap).map(function (k) {
+                    var conf = (own ? own[k] : main[k]) || { visible: true, offset: 0 };
+                    return { key: k, base: zmanimNamesMap[k], name: (conf.name !== undefined && conf.name !== null) ? String(conf.name) : '', visible: conf.visible !== false, offset: parseInt(conf.offset, 10) || 0 };
+                });
+            }
+            return o;
+        }
+        function screensAdmin() {
+            try {
+                var yz = yahrzeitSettings, today = (typeof getCalendarNow === 'function') ? getCalendarNow() : new Date();
+                var yzRows = yz.entries.map(function (e) { var nx = null; try { nx = yzNextOccurrence(e, today); } catch (x) {} return { id: e.id, name: e.name, day: e.day, month: e.month, date: yzDateText(e), next: nx ? nx.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '', t: nx ? nx.getTime() : 9e15 }; })
+                    .sort(function (a, b) { return a.t - b.t; });
+                return {
+                    main: { enabled: screensSettings.main.enabled, duration: screensSettings.main.duration },
+                    types: Object.keys(SCREEN_BACKGROUNDS).map(function (k) { return [k, SCREEN_BACKGROUNDS[k].name]; }),
+                    boardTypes: Object.keys(SCR_BOARD_TYPES),
+                    layouts: { std: SCR_STD_LAYOUT_NAMES, mem: SCR_MEM_LAYOUT_NAMES },
+                    zmanTypes: zmanTypes,
+                    list: screensSettings.screens.map(function (sc, i) {
+                        return {
+                            id: sc.id, n: i + 2, type: sc.type, name: sc.type ? SCREEN_BACKGROUNDS[sc.type].name : '', enabled: !!sc.enabled,
+                            active: scrIsActive(sc), inSched: scrIsInSchedule(sc), expired: scrIsExpired(sc),
+                            duration: sc.duration, schedule: JSON.parse(JSON.stringify(sc.schedule || {})), layout: sc.layout, panelBg: sc.panelBg,
+                            clock: JSON.parse(JSON.stringify(sc.clock || {})), memorial: scrIsMemorial(sc), kinds: scrSupportsKinds(sc),
+                            slotNames: scrSlotNames(sc), panels: (sc.panels || []).map(function (p) { return scrPanelAdminData(sc, p); })
+                        };
+                    }),
+                    yahrzeit: { entries: yzRows, showTomorrow: !!yz.showTomorrow, inNotices: !!yz.inNotices, scope: yz.scope === 'week' ? 'week' : 'today', layout: yz.layout || 'auto', months: YZ_MONTH_KEYS }
+                };
+            } catch (e) { console.warn('screensAdmin', e); return null; }
+        }
+        function scrGet(id) { var sc = scrFind(id); if (!sc) throw new Error('המסך לא נמצא'); return sc; }
+        function scrSetTypeRemote(sc, type) {
+            type = SCREEN_BACKGROUNDS[type] ? type : '';
+            if (type === sc.type) return;
+            sc.type = type;
+            if (!scrLayoutsFor(sc.type).includes(sc.layout)) sc.layout = scrDefaultLayoutFor(sc.type);
+            if (scrIsMemorial(sc)) sc.panels.forEach(function (pp) { scrDropImages([pp]); pp.images = []; pp.showTitle = false; pp.showFrame = true; pp.showBackground = true; });
+            sc.panels.forEach(function (pp) { scrNormalizePanelKind(sc, pp); });
+            if (sc.type) scrEnsurePanels(sc);
+        }
+        function scrScheduleFrom(d, prev) {
+            prev = prev || {};
+            var days = []; (Array.isArray(d.days) ? d.days : []).forEach(function (x) { x = parseInt(x, 10); if (x >= 0 && x <= 6 && days.indexOf(x) < 0) days.push(x); });
+            var next = {
+                mode: ['range', 'timer', 'days'].indexOf(d.mode) >= 0 ? d.mode : 'always',
+                from: SCR_DTL.test(String(d.from || '').slice(0, 16)) ? String(d.from).slice(0, 16) : '',
+                until: SCR_DTL.test(String(d.until || '').slice(0, 16)) ? String(d.until).slice(0, 16) : '',
+                dailyFrom: SCR_HHMM.test(d.dailyFrom || '') ? d.dailyFrom : '',
+                dailyUntil: SCR_HHMM.test(d.dailyUntil || '') ? d.dailyUntil : '',
+                timerMinutes: Math.min(100000, Math.max(1, num(d.timerMinutes, 60))),
+                timerEndsAt: prev.timerEndsAt || 0,
+                days: days
+            };
+            if (next.mode === 'range' && next.from && next.until && Date.parse(next.until) <= Date.parse(next.from)) throw new Error('שעת הסיום חייבת להיות אחרי שעת ההתחלה');
+            if (next.mode === 'timer' && (prev.mode !== 'timer' || prev.timerMinutes !== next.timerMinutes)) next.timerEndsAt = Date.now() + next.timerMinutes * 60000;
+            return next;
+        }
+        function scrApplyPanelRemote(sc, p, d) {
+            var mem = scrIsMemorial(sc);
+            if (d.title !== undefined && !mem) p.title = str(d.title, 120);
+            if (d.slot !== undefined) { var s = num(d.slot, 1); if (scrSlotNames(sc)[s]) p.slot = s; }
+            if (d.duration !== undefined) p.duration = Math.min(3600, Math.max(2, num(d.duration, 10)));
+            if (!mem) {
+                if (d.showTitle !== undefined) p.showTitle = !!d.showTitle;
+                if (d.showFrame !== undefined) p.showFrame = !!d.showFrame;
+                if (d.showBackground !== undefined) p.showBackground = !!d.showBackground;
+            }
+            if (d.enabled !== undefined) p.enabled = !!d.enabled;
+            if (d.kind !== undefined && scrSupportsKinds(sc)) {
+                p.kind = ['prayers', 'zmanim', 'lessons'].indexOf(d.kind) >= 0 ? d.kind : 'notice';
+                if (p.kind === 'prayers' && !Array.isArray(p.prayers)) p.prayers = [];
+                if (p.kind === 'lessons' && !Array.isArray(p.lessons)) p.lessons = [];
+                if (!p.kindFont) p.kindFont = sc.layout === '100' ? 34 : 28;
+            }
+            var kind = scrPanelKind(p);
+            if (kind === 'notice' && typeof d.html === 'string') applyHtml(p, d.html);
+            if (d.kindFont !== undefined) p.kindFont = Math.min(120, Math.max(12, num(d.kindFont, 28)));
+            var tp = function (t) { return (t && (t === 'fixed' || zmanTypes[t])) ? t : 'fixed'; };
+            if (kind === 'prayers' && Array.isArray(d.prayers)) p.prayers = d.prayers.slice(0, 60).map(function (e) { var t = tp(e.type); return { name: str(e.name, 80), room: str(e.room, 80), type: t, time: /^\d{1,2}:\d{2}$/.test(e.time) ? e.time : '12:00', offset: num(e.offset, 0) }; });
+            if (kind === 'lessons' && Array.isArray(d.lessons)) p.lessons = d.lessons.slice(0, 60).map(function (e) { var t = tp(e.type); return { topicRabbi: str(e.topic, 160), day: str(e.day, 60), type: t, time: str(e.time, 12) || '20:00', offset: num(e.offset, 0) }; });
+            if (kind === 'zmanim') {
+                if (d.zmanimReset) delete p.zmanimCustom;
+                else if (Array.isArray(d.zmanim)) {
+                    var out = {}, byKey = {}; d.zmanim.forEach(function (z) { if (z && zmanimNamesMap[z.key]) byKey[z.key] = z; });
+                    Object.keys(zmanimNamesMap).forEach(function (k) { var z = byKey[k] || {}; var nm = str(z.name, 60).trim(); out[k] = { visible: z.visible !== false, name: nm === zmanimNamesMap[k] ? '' : nm, offset: num(z.offset, 0) }; });
+                    p.zmanimCustom = out;
+                }
+            }
+            scrNormalizePanelKind(sc, p);
+        }
+
         // נתונים מלאים לעריכה (למסך הניהול)
         window.__mobileAdminData = function () {
             return JSON.stringify({
                 zmanTypes: zmanTypes,
                 prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p) }; }),
                 lessons: torahLessonsArray.map(function (l, i) { return { i: i, topic: l.topicRabbi || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, day: l.day || '', calc: lessonTime(l) }; }),
-                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), showTitle: p.showTitle !== false, img: imgInfo(p.id) }; }),
+                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), shown: noticeIsShown(p) }; }),
                 messages: (messageSettings.messages || []).map(function (m) { return { text: m, locked: m === DEFAULT_WELCOME_MESSAGE }; }),
                 messageInterval: messageSettings.interval || 10,
                 slots: getActiveSlotsForLayout(noticesLayoutNow()).map(function (n) { return { n: n, name: getSlotName(n) }; }),
                 layout: LAYOUT_NUM[noticesLayoutNow()] || 1,
                 slotNames: (typeof NOTICE_SLOT_NAMES !== 'undefined') ? NOTICE_SLOT_NAMES : {},
                 geo: noticeGeo(),
-                holiday: holidayAdmin()
+                holiday: holidayAdmin(),
+                screens: screensAdmin()
             });
         };
 
@@ -21058,6 +21318,114 @@ function filterImagesByActivePanelForSlot(slot) {
                 saveNotices();
                 if (typeof d.image === 'string' && d.image.indexOf('data:image/') === 0) addPanelImage(p, d.image, d.imageMode);
             },
+            screenMainSet: function (d) {
+                if (d.enabled !== undefined) screensSettings.main.enabled = !!d.enabled;
+                if (d.duration !== undefined) screensSettings.main.duration = scrClampDur(d.duration, 30);
+                scrSave();
+            },
+            screenAdd: function (d) {
+                var sc = scrNewScreen();
+                screensSettings.screens.push(sc);
+                scrSetTypeRemote(sc, d.type);
+                scrSave();
+                return { id: sc.id };
+            },
+            screenUpdate: function (d) {
+                var sc = scrGet(d.id);
+                if (d.type !== undefined) scrSetTypeRemote(sc, d.type);
+                if (d.duration !== undefined) sc.duration = scrClampDur(d.duration, 15);
+                if (d.schedule && typeof d.schedule === 'object') sc.schedule = scrScheduleFrom(d.schedule, sc.schedule);
+                if (d.enabled !== undefined) {
+                    var en = !!d.enabled;
+                    if (en && (!sc.enabled || scrIsExpired(sc)) && sc.schedule.mode === 'timer') sc.schedule.timerEndsAt = Date.now() + (sc.schedule.timerMinutes || 60) * 60000;
+                    sc.enabled = en;
+                }
+                if (d.layout !== undefined && scrLayoutsFor(sc.type).includes(d.layout)) { sc.layout = d.layout; scrEnsurePanels(sc); }
+                if (d.panelBg !== undefined && /^#[0-9a-f]{6}$/i.test(d.panelBg)) sc.panelBg = d.panelBg;
+                if (d.clock && typeof d.clock === 'object') {
+                    var c = d.clock, hex = function (v, def) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : def; };
+                    sc.clock = {
+                        mode: ['none', 'analog', 'digital'].indexOf(c.mode) >= 0 ? c.mode : 'none',
+                        numerals: ['roman', 'regular', 'hebrew'].indexOf(c.numerals) >= 0 ? c.numerals : 'roman',
+                        format: ['full', 'timeOnly'].indexOf(c.format) >= 0 ? c.format : 'full',
+                        fontSize: ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'].indexOf(c.fontSize) >= 0 ? c.fontSize : 'medium',
+                        bgColor: hex(c.bgColor, (sc.clock && sc.clock.bgColor) || '#EEDFAF'),
+                        fontColor: hex(c.fontColor, (sc.clock && sc.clock.fontColor) || '#795528')
+                    };
+                }
+                scrSave();
+            },
+            screenDelete: function (d) {
+                var sc = scrGet(d.id);
+                try { scrDropImages(sc.panels); } catch (e) {}
+                screensSettings.screens = screensSettings.screens.filter(function (s) { return s.id !== sc.id; });
+                if (scrCurrentId === sc.id) scrCurrentId = 'main';
+                if (scrActiveTabId === sc.id) { scrActiveTabId = 'main'; scrActivePanelIdx = 0; }
+                scrSave();
+            },
+            screenPanelAdd: function (d) {
+                var sc = scrGet(d.sid);
+                if (!sc.type) throw new Error('יש לבחור קודם סוג מסך');
+                if (sc.type === 'yahrzeit') throw new Error('במסך היארצייטים החלוניות נבנות אוטומטית');
+                var names = scrSlotNames(sc), slot = names[num(d.slot, 1)] ? num(d.slot, 1) : (scrActiveSlots(sc)[0] || 1);
+                var p = scrNewPanel(sc, 'חלונית ' + (sc.panels.length + 1), slot, '');
+                sc.panels.push(p);
+                scrApplyPanelRemote(sc, p, d);
+                scrSave();
+                return { id: p.id };
+            },
+            screenPanelUpdate: function (d) {
+                var sc = scrGet(d.sid), p = (sc.panels || []).find(function (x) { return x.id === d.id; });
+                if (!p) throw new Error('החלונית לא נמצאה');
+                scrApplyPanelRemote(sc, p, d);
+                scrSave();
+            },
+            screenPanelDelete: function (d) {
+                var sc = scrGet(d.sid), i = (sc.panels || []).findIndex(function (x) { return x.id === d.id; });
+                if (i < 0) throw new Error('החלונית לא נמצאה');
+                var p = sc.panels[i], active = scrActiveSlots(sc);
+                var same = sc.panels.filter(function (x) { return (x.slot || 1) === (p.slot || 1); });
+                if (sc.panels.length <= 1 || (active.indexOf(p.slot || 1) >= 0 && same.length <= 1)) throw new Error('זו החלונית היחידה במיקום הזה. כדי להסיר את המיקום, בחרו פריסה עם פחות חלוניות.');
+                try { scrDropImages([p]); } catch (e) {}
+                sc.panels.splice(i, 1);
+                if (scrActivePanelIdx >= sc.panels.length) scrActivePanelIdx = 0;
+                scrSave();
+            },
+            yahrzeitAdd: function (d) {
+                var name = str(d.name, 200).trim(), day = num(d.day, 0), month = String(d.month || '');
+                if (!name) throw new Error('יש להזין שם');
+                if (day < 1 || day > 30 || YZ_MONTH_KEYS.indexOf(month) < 0) throw new Error('תאריך עברי לא תקין');
+                yahrzeitSettings.entries.push({ id: yzNewId(), name: name, day: day, month: month });
+                yzAfterChange();
+            },
+            yahrzeitBulkAdd: function (d) {
+                var lines = str(d.text, 100000).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 2000);
+                var bad = [], added = 0;
+                lines.forEach(function (line) { var r = yzParseLine(line); if (r) { yahrzeitSettings.entries.push({ id: yzNewId(), name: r.name, day: r.day, month: r.month }); added++; } else bad.push(line); });
+                if (added) yzAfterChange();
+                return { added: added, bad: bad };
+            },
+            yahrzeitDelete: function (d) {
+                var ids = Array.isArray(d.ids) ? d.ids : [d.id];
+                yahrzeitSettings.entries = yahrzeitSettings.entries.filter(function (x) { return ids.indexOf(x.id) < 0; });
+                yzAfterChange();
+            },
+            yahrzeitOptions: function (d) {
+                var c = yahrzeitSettings;
+                if (d.showTomorrow !== undefined) c.showTomorrow = !!d.showTomorrow;
+                if (d.inNotices !== undefined) c.inNotices = !!d.inNotices;
+                if (d.scope !== undefined) c.scope = d.scope === 'week' ? 'week' : 'today';
+                if (d.layout !== undefined) c.layout = ['auto', 'm1', 'm4', 'm5', 'm6', 'm12'].indexOf(d.layout) >= 0 ? d.layout : 'auto';
+                yzAfterChange();
+            },
+            noticeScheduleSet: function (d) {
+                var p = (noticesSettings.panels || []).find(function (x) { return x.id === d.id; });
+                if (!p) throw new Error('החלונית לא נמצאה');
+                var list = normalizeNoticeSchedule(d.schedule);
+                if (list.length) p.schedule = list; else delete p.schedule;
+                saveNotices();
+                try { noticeSchedSig = null; } catch (e) {}
+            },
             noticeLayoutSet: function (d) {
                 var n = Math.min(5, Math.max(1, num(d.layout, 1)));
                 applyNoticesLayout(LAYOUT_KEYS[n - 1], true);
@@ -21080,7 +21448,8 @@ function filterImagesByActivePanelForSlot(slot) {
                 }
                 document.querySelectorAll(sel).forEach(function (w) { if (w._slideshowTimer) clearInterval(w._slideshowTimer); w.remove(); });
                 if (img) {
-                    if (!/^data:image\/(png|jpeg|webp);base64,/.test(img) || img.length > 14e6) throw new Error('קובץ התמונה אינו תקין');
+                    if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(img)) throw new Error('קובץ התמונה אינו תקין');
+                    if (img.length > 14e6) throw new Error('קובץ התמונה גדול מדי');
                     var w = createImageCard(img, { panelId: p.id, left: '0%', top: '0%', width: '100%', height: '100%', zIndex: '20', rotation: '0', isLocked: true, sizePreset: preset, images: [img], slideshowInterval: 5 }, zone);
                     if (w) applySizePreset(w, preset);
                 }
@@ -21180,7 +21549,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (/^notice/.test(name)) {
                     safe(() => { if (typeof activeEditPanelIndex === 'number' && activeEditPanelIndex >= (noticesSettings.panels || []).length) activeEditPanelIndex = 0; });
                     safe(startNoticesRotation);
-                    if (modalOpen) { safe(renderNoticePanelsNav); safe(populatePanelEditorFields); }
+                    if (modalOpen) { safe(renderNoticePanelsNav); safe(populatePanelEditorFields); safe(updateNoticeScheduleHint); }
                 } else if (name === 'messagesSet') {
                     safe(initMessageRotation);
                     if (modalOpen) safe(renderMessagesSettings);
@@ -21193,6 +21562,11 @@ function filterImagesByActivePanelForSlot(slot) {
                     if (modalOpen) safe(renderTorahLessonsSettings);
                 } else if (/^holiday/.test(name)) {
                     safe(scrSchedule);
+                } else if (/^(screen|yahrzeit)/.test(name)) {
+                    safe(scrSchedule);
+                    safe(scrRefreshLive);
+                    const st = document.getElementById('tab-screens');
+                    if (modalOpen && st && st.classList.contains('active')) { safe(scrRenderTabs); safe(scrRenderPage); }
                 } else {
                     return false;
                 }
