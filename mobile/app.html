@@ -917,7 +917,7 @@ function scrPanelSheet(sid, pid) {
   var s = scrFindM(sid); if (!s) return;
   var isNew = !pid, p = isNew ? { kind: 'notice', title: '', slot: +Object.keys(s.slotNames)[0] || 1, duration: 10, showTitle: !s.memorial, showFrame: true, showBackground: true, enabled: true, text: '', html: '', images: 0, kindFont: 28 } : s.panels.find(function (x) { return x.id === pid; });
   if (!p) return;
-  var imgs = (p.images || []).map(function (im) { return { id: im.id, mode: im.mode, mode0: im.mode, remove: false }; }), pend = [];
+  var imgs = (p.images || []).map(function (im) { return { id: im.id, mode: im.mode, mode0: im.mode, layer: im.layer || 'above', layer0: im.layer || 'above', remove: false }; }), pend = [];
   var st = { prayers: (p.prayers || []).map(function (e) { return Object.assign({}, e); }), lessons: (p.lessons || []).map(function (e) { return Object.assign({}, e); }), zmanim: (p.zmanim || []).map(function (e) { return Object.assign({}, e); }) };
   var slots = Object.keys(s.slotNames).map(function (k) { return [k, s.slotNames[k]]; });
   if (!s.slotNames[p.slot]) slots.push([String(p.slot), 'לא מוצגת בפריסה הנוכחית']);
@@ -978,21 +978,25 @@ function scrPanelSheet(sid, pid) {
     function drawImgs() {
       var el = $('#pImgs'); if (!el) return;
       var live = imgs.filter(function (x) { return !x.remove; });
+      var LAYS = [['above', 'מעל הכתב'], ['below', 'מתחת לכתב']];
+      var segL = function (cur, key) { return '<div class="seg" style="margin:6px 0 0">' + LAYS.map(function (m) { return '<button type="button" data-' + key + '="' + m[0] + '" class="' + (cur === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</div>'; };
       var seg = function (cur, key) { var ms = MODES.slice(); if (cur === 'custom') ms.push(['custom', 'חופשי']); return '<div class="seg" style="margin:8px 0 0">' + ms.map(function (m) { return '<button type="button" data-' + key + '="' + m[0] + '" class="' + (cur === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</div>'; };
       el.innerHTML = (live.length || pend.length) ? live.map(function (im, i) {
-        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-ex="' + esc(im.id) + '"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>תמונה ' + (i + 1) + '</b><button type="button" class="pbtn on" data-exrm="1" aria-label="הסרת התמונה">' + ico('trash') + '</button></div>' + seg(im.mode, 'exm') + '</div>';
+        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-ex="' + esc(im.id) + '"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>תמונה ' + (i + 1) + '</b><button type="button" class="pbtn on" data-exrm="1" aria-label="הסרת התמונה">' + ico('trash') + '</button></div>' + seg(im.mode, 'exm') + segL(im.layer, 'exl') + '</div>';
       }).join('') + pend.map(function (pi, j) {
-        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-pn="' + j + '"><div style="display:flex;align-items:center;gap:10px"><img src="' + pi.data + '" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:8px;background:var(--card2)"><b style="flex:1">תמונה חדשה · תישלח בשמירה</b><button type="button" class="pbtn on" data-pnrm="1" aria-label="הסרה">' + ico('trash') + '</button></div>' + seg(pi.mode, 'pnm') + '</div>';
+        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-pn="' + j + '"><div style="display:flex;align-items:center;gap:10px"><img src="' + pi.data + '" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:8px;background:var(--card2)"><b style="flex:1">תמונה חדשה · תישלח בשמירה</b><button type="button" class="pbtn on" data-pnrm="1" aria-label="הסרה">' + ico('trash') + '</button></div>' + seg(pi.mode, 'pnm') + segL(pi.layer, 'pnl') + '</div>';
       }).join('') : '<div class="hint" style="margin:0 0 8px">אין תמונות בחלונית.</div>';
       el.querySelectorAll('[data-ex]').forEach(function (row) {
         var im = imgs.find(function (x) { return x.id === row.dataset.ex; });
         row.querySelector('[data-exrm]').onclick = function () { im.remove = true; drawImgs(); };
         row.querySelectorAll('[data-exm]').forEach(function (b) { b.onclick = function () { im.mode = b.dataset.exm; drawImgs(); }; });
+        row.querySelectorAll('[data-exl]').forEach(function (b) { b.onclick = function () { im.layer = b.dataset.exl; drawImgs(); }; });
       });
       el.querySelectorAll('[data-pn]').forEach(function (row) {
         var j = +row.dataset.pn;
         row.querySelector('[data-pnrm]').onclick = function () { pend.splice(j, 1); drawImgs(); };
         row.querySelectorAll('[data-pnm]').forEach(function (b) { b.onclick = function () { pend[j].mode = b.dataset.pnm; drawImgs(); }; });
+        row.querySelectorAll('[data-pnl]').forEach(function (b) { b.onclick = function () { pend[j].layer = b.dataset.pnl; drawImgs(); }; });
       });
     }
     if ($('#pImgAdd')) {
@@ -1000,7 +1004,7 @@ function scrPanelSheet(sid, pid) {
       $('#pImgFile').onchange = async function () {
         var fs = Array.prototype.slice.call(this.files || []); if (!fs.length) return;
         toast('מכין את התמונה...');
-        for (var i = 0; i < fs.length; i++) { try { pend.push({ data: await prepImage(fs[i]), mode: 'full' }); } catch (e) { toast(e.message || 'שגיאה בתמונה', true); } }
+        for (var i = 0; i < fs.length; i++) { try { pend.push({ data: await prepImage(fs[i]), mode: 'full', layer: 'above' }); } catch (e) { toast(e.message || 'שגיאה בתמונה', true); } }
         drawImgs();
       };
       drawImgs();
@@ -1036,11 +1040,11 @@ function scrPanelSheet(sid, pid) {
           for (var i = 0; i < imgs.length; i++) {
             var im = imgs[i];
             if (im.remove) await api('/api/m/admin/op', { body: { name: 'screenPanelImageSet', args: { sid: sid, id: id2, imgId: im.id, remove: true } } });
-            else if (im.mode !== im.mode0) await api('/api/m/admin/op', { body: { name: 'screenPanelImageSet', args: { sid: sid, id: id2, imgId: im.id, mode: im.mode } } });
+            else if (im.mode !== im.mode0 || im.layer !== im.layer0) await api('/api/m/admin/op', { body: { name: 'screenPanelImageSet', args: { sid: sid, id: id2, imgId: im.id, mode: im.mode, layer: im.layer } } });
           }
           for (var j = 0; j < pend.length; j++) {
             if (pend.length > 1) toast('שולח תמונה ' + (j + 1) + ' מתוך ' + pend.length + '...');
-            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'screenPanelImageAdd', args: { sid: sid, id: id2, image: pend[j].data, mode: pend[j].mode } } });
+            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'screenPanelImageAdd', args: { sid: sid, id: id2, image: pend[j].data, mode: pend[j].mode, layer: pend[j].layer } } });
           }
         }
         toast(isNew ? 'החלונית נוספה' : 'החלונית עודכנה'); closeSheet();
@@ -1299,7 +1303,7 @@ function noticeSheet(id) {
   var names = (adminData.slotNames || {})[LAYKEYS[layoutN - 1]] || { 1: 'חלונית מלאה' };
   var slotIds = Object.keys(names).map(Number);
   var curSlot = slotIds.indexOf(n.slot || 1) >= 0 ? (n.slot || 1) : slotIds[0], slotChanged = false, zoom = 1;
-  imgSt = { data: null, preset: (n.img && /^(full|half-right|half-left)$/.test(n.img.preset)) ? n.img.preset : 'full', remove: false, existing: !!n.img, touched: false };
+  imgSt = { data: null, preset: (n.img && /^(full|half-right|half-left)$/.test(n.img.preset)) ? n.img.preset : 'full', layer: (n.img && n.img.layer === 'below') ? 'below' : 'above', remove: false, existing: !!n.img, touched: false };
   var slotHtml = slotIds.length > 1
     ? '<label class="f">מיקום ההודעה בלוח</label><div class="slotgrid" id="slotG" style="grid-template-areas:' + LAYAREAS[layoutN] + '">' +
       slotIds.map(function (s) { return '<button data-slot="' + s + '" style="grid-area:s' + s + '" class="' + (s === curSlot ? 'on' : '') + '">' + esc(names[s]) + '</button>'; }).join('') + '</div>' : '';
@@ -1326,6 +1330,7 @@ function noticeSheet(id) {
     '<input type="file" id="imFile" accept="image/*" style="display:none">' +
     '<div id="imPre" style="display:none;margin-top:10px"><img id="imThumb" alt="" style="max-width:100%;max-height:120px;border-radius:10px;display:block;margin:0 auto"></div>' +
     '<label class="f">גודל התמונה בחלונית</label><div class="seg" id="imSeg"><button data-p="full">מלא</button><button data-p="half-right">חצי ימין</button><button data-p="half-left">חצי שמאל</button></div>' +
+    '<div id="imLayW"><label class="f">מיקום התמונה ביחס לכתב</label><div class="seg" id="imLay"><button data-l="above">מעל הכתב</button><button data-l="below">מתחת לכתב</button></div></div>' +
     '<div class="hint">אפשר גם תמונה מונפשת (GIF). בתמונה עם רקע שקוף, הכתב של ההודעה נראה דרך החלקים השקופים. התמונה נשלחת ללוח בלבד ואינה נשמרת באפליקציה.</div></div>' +
     '<div style="height:18px"></div><button class="btn" id="fS">' + (id ? 'שמירה' : 'פרסום בלוח') + '</button>' +
     (id ? '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת ההודעה</button>' : ''), function (sh) {
@@ -1382,6 +1387,8 @@ function noticeSheet(id) {
         $('#imSeg').previousElementSibling.style.display = has ? '' : 'none';
         $('#imPick').lastChild.textContent = has ? ' החלפת תמונה' : ' בחירת תמונה';
         sh.querySelectorAll('#imSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === imgSt.preset); });
+        $('#imLayW').style.display = has ? '' : 'none';
+        sh.querySelectorAll('#imLay button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === imgSt.layer); });
       }
       $('#imPick').onclick = function () { $('#imFile').value = ''; $('#imFile').click(); };
       $('#imFile').onchange = async function () {
@@ -1391,6 +1398,7 @@ function noticeSheet(id) {
       };
       $('#imDel').onclick = function () { imgSt.data = null; imgSt.remove = true; $('#imThumb').removeAttribute('src'); imRefresh(); };
       sh.querySelectorAll('#imSeg button').forEach(function (b) { b.onclick = function () { imgSt.preset = b.dataset.p; imgSt.touched = true; imRefresh(); }; });
+      sh.querySelectorAll('#imLay button').forEach(function (b) { b.onclick = function () { imgSt.layer = b.dataset.l; imgSt.touched = true; imRefresh(); }; });
       imRefresh();
       $('#fS').onclick = async function () {
         var btn = this, html = ed.innerHTML, plain = (ed.textContent || '').trim();
@@ -1403,7 +1411,7 @@ function noticeSheet(id) {
           var r = await api('/api/m/admin/op', { body: { name: id ? 'noticeUpdate' : 'noticeAdd', args: a } });
           var pid = id || r.id;
           if (imgSt.data || imgSt.remove || (imgSt.existing && imgSt.touched)) {
-            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'noticeImageSet', args: { id: pid, image: imgSt.data || undefined, remove: !imgSt.data && imgSt.remove, preset: imgSt.preset } } });
+            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'noticeImageSet', args: { id: pid, image: imgSt.data || undefined, remove: !imgSt.data && imgSt.remove, preset: imgSt.preset, layer: imgSt.layer } } });
           }
           imgSt = null; toast(id ? 'ההודעה עודכנה' : 'ההודעה פורסמה בלוח'); closeSheet();
           adminData = await api('/api/m/admin/data'); await refresh(true); render(true);
