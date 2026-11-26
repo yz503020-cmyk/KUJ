@@ -699,7 +699,7 @@ function adminNotices() {
   var ns = d.notices.filter(function (n) { return !n.special; });
   var h = '<div class="hero"><div class="day">הודעות ועדכונים</div><div class="greg">חלוניות שמתחלפות בלוח</div></div>';
   h += ns.length ? ns.map(function (n) {
-    var hasS = !!(n.schedule && n.schedule.length);
+    var hasS = !!(n.schedule && n.schedule.length && !n.scheduleOff);
     var st = hasS && n.enabled !== false ? (n.shown ? 'מתוזמנת · מוצגת עכשיו · ' : 'מתוזמנת · לא מוצגת עכשיו · ') : '';
     return '<button class="listrow' + (n.enabled === false || (hasS && !n.shown) ? ' off' : '') + '" data-notice="' + esc(n.id) + '"><span class="nm"><b>' + esc(n.title || 'ללא כותרת') + '</b><small>' + esc(st + (n.text || '').replace(/\n/g, ' ')) + '</small></span>' +
       '<span class="pbtn' + (hasS ? ' sch' : '') + '" role="button" data-sched="' + esc(n.id) + '" aria-label="ניהול זמנים" title="ניהול זמנים: מתי ההודעה תוצג">' + ico('clock') + '</span>' +
@@ -917,6 +917,7 @@ function scrPanelSheet(sid, pid) {
   var s = scrFindM(sid); if (!s) return;
   var isNew = !pid, p = isNew ? { kind: 'notice', title: '', slot: +Object.keys(s.slotNames)[0] || 1, duration: 10, showTitle: !s.memorial, showFrame: true, showBackground: true, enabled: true, text: '', html: '', images: 0, kindFont: 28 } : s.panels.find(function (x) { return x.id === pid; });
   if (!p) return;
+  var imgs = (p.images || []).map(function (im) { return { id: im.id, mode: im.mode, mode0: im.mode, remove: false }; }), pend = [];
   var st = { prayers: (p.prayers || []).map(function (e) { return Object.assign({}, e); }), lessons: (p.lessons || []).map(function (e) { return Object.assign({}, e); }), zmanim: (p.zmanim || []).map(function (e) { return Object.assign({}, e); }) };
   var slots = Object.keys(s.slotNames).map(function (k) { return [k, s.slotNames[k]]; });
   if (!s.slotNames[p.slot]) slots.push([String(p.slot), 'לא מוצגת בפריסה הנוכחית']);
@@ -929,7 +930,9 @@ function scrPanelSheet(sid, pid) {
     '<label class="f">זמן הצגה (שניות)</label><input class="in" id="pD" type="number" min="2" max="3600" value="' + p.duration + '">' +
     (s.memorial ? '' : chkRow('pST', 'הצג כותרת', '', p.showTitle !== false) + chkRow('pSF', 'הצג מסגרת', '', p.showFrame !== false) + chkRow('pSB', 'הצג רקע לחלונית', 'בלי רקע, החלונית שקופה', p.showBackground !== false)) +
     '<div id="kNotice"><label class="f">תוכן החלונית <span style="font-weight:400">· בלי סימון, העיצוב חל על כל הטקסט</span></label>' + richEdHtml(init) +
-    (p.images ? '<div class="hint">בחלונית יש ' + p.images + (p.images === 1 ? ' תמונה' : ' תמונות') + '. את התמונות עורכים בתוכנה במחשב.</div>' : '') + '</div>' +
+    (s.memorial ? '' : '<label class="f">תמונות בחלונית</label><div class="card" style="margin:0;padding:12px"><div id="pImgs"></div>' +
+      '<button class="btn sec2" id="pImgAdd" style="padding:12px;font-size:14.5px">' + ico('plus') + ' הוספת תמונה</button><input type="file" id="pImgFile" accept="image/*" multiple style="display:none">' +
+      '<div class="hint">אפשר גם תמונה מונפשת (GIF). בתמונה עם רקע שקוף, הכתב נראה דרך החלקים השקופים. התמונות נשלחות ללוח בלבד ולא מוצגות כאן, כדי שהאפליקציה תישאר מהירה. מיקום חופשי, סיבוב ושכבות מגדירים בתוכנה במחשב.</div></div>') + '</div>' +
     '<div id="kOther"><label class="f">גודל הטקסט בחלונית</label><input class="in" id="pF" type="number" min="12" max="120" value="' + (p.kindFont || 28) + '"><div id="kList"></div></div>' +
     '<div style="height:18px"></div><button class="btn" id="fS">' + (isNew ? 'הוספת החלונית' : 'שמירה') + '</button>' +
     (isNew ? '' : '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת החלונית</button>');
@@ -971,6 +974,37 @@ function scrPanelSheet(sid, pid) {
       var ka = $('#kAdd'); if (ka) ka.onclick = function () { sync(); st[kind()].push(kind() === 'prayers' ? { name: 'תפילה חדשה', room: '', type: 'fixed', time: '12:00', offset: 0 } : { topic: 'שיעור תורה חדש', day: 'מדי יום', type: 'fixed', time: '20:00', offset: 0 }); drawList(); };
       var kr = $('#kReset'); if (kr) kr.onclick = function () { st.zmanimReset = true; toast('בשמירה החלונית תחזור להגדרות הראשיות'); };
     }
+    var MODES = [['full', 'מלא'], ['right', 'חצי ימין'], ['left', 'חצי שמאל']];
+    function drawImgs() {
+      var el = $('#pImgs'); if (!el) return;
+      var live = imgs.filter(function (x) { return !x.remove; });
+      var seg = function (cur, key) { var ms = MODES.slice(); if (cur === 'custom') ms.push(['custom', 'חופשי']); return '<div class="seg" style="margin:8px 0 0">' + ms.map(function (m) { return '<button type="button" data-' + key + '="' + m[0] + '" class="' + (cur === m[0] ? 'on' : '') + '">' + m[1] + '</button>'; }).join('') + '</div>'; };
+      el.innerHTML = (live.length || pend.length) ? live.map(function (im, i) {
+        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-ex="' + esc(im.id) + '"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>תמונה ' + (i + 1) + '</b><button type="button" class="pbtn on" data-exrm="1" aria-label="הסרת התמונה">' + ico('trash') + '</button></div>' + seg(im.mode, 'exm') + '</div>';
+      }).join('') + pend.map(function (pi, j) {
+        return '<div class="card" style="margin:0 0 8px;padding:10px 12px" data-pn="' + j + '"><div style="display:flex;align-items:center;gap:10px"><img src="' + pi.data + '" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:8px;background:var(--card2)"><b style="flex:1">תמונה חדשה · תישלח בשמירה</b><button type="button" class="pbtn on" data-pnrm="1" aria-label="הסרה">' + ico('trash') + '</button></div>' + seg(pi.mode, 'pnm') + '</div>';
+      }).join('') : '<div class="hint" style="margin:0 0 8px">אין תמונות בחלונית.</div>';
+      el.querySelectorAll('[data-ex]').forEach(function (row) {
+        var im = imgs.find(function (x) { return x.id === row.dataset.ex; });
+        row.querySelector('[data-exrm]').onclick = function () { im.remove = true; drawImgs(); };
+        row.querySelectorAll('[data-exm]').forEach(function (b) { b.onclick = function () { im.mode = b.dataset.exm; drawImgs(); }; });
+      });
+      el.querySelectorAll('[data-pn]').forEach(function (row) {
+        var j = +row.dataset.pn;
+        row.querySelector('[data-pnrm]').onclick = function () { pend.splice(j, 1); drawImgs(); };
+        row.querySelectorAll('[data-pnm]').forEach(function (b) { b.onclick = function () { pend[j].mode = b.dataset.pnm; drawImgs(); }; });
+      });
+    }
+    if ($('#pImgAdd')) {
+      $('#pImgAdd').onclick = function () { $('#pImgFile').value = ''; $('#pImgFile').click(); };
+      $('#pImgFile').onchange = async function () {
+        var fs = Array.prototype.slice.call(this.files || []); if (!fs.length) return;
+        toast('מכין את התמונה...');
+        for (var i = 0; i < fs.length; i++) { try { pend.push({ data: await prepImage(fs[i]), mode: 'full' }); } catch (e) { toast(e.message || 'שגיאה בתמונה', true); } }
+        drawImgs();
+      };
+      drawImgs();
+    }
     function ui() { var k = kind(); $('#kNotice').style.display = k === 'notice' ? '' : 'none'; $('#kOther').style.display = k === 'notice' ? 'none' : ''; drawList(); }
     ui();
     if ($('#pK')) $('#pK').onchange = function () {
@@ -994,9 +1028,24 @@ function scrPanelSheet(sid, pid) {
         if (k === 'zmanim') { if (st.zmanimReset) a.zmanimReset = true; else if (st.zmanim.length) a.zmanim = st.zmanim; }
       }
       if (!isNew) a.id = pid;
-      this.disabled = true;
-      var ok = await op(isNew ? 'screenPanelAdd' : 'screenPanelUpdate', a, isNew ? 'החלונית נוספה' : 'החלונית עודכנה');
-      if (ok) scrSheet(sid); else this.disabled = false;
+      var btn = this; btn.disabled = true;
+      try {
+        var r = await api('/api/m/admin/op', { body: { name: isNew ? 'screenPanelAdd' : 'screenPanelUpdate', args: a } });
+        var id2 = pid || r.id;
+        if (k === 'notice') {
+          for (var i = 0; i < imgs.length; i++) {
+            var im = imgs[i];
+            if (im.remove) await api('/api/m/admin/op', { body: { name: 'screenPanelImageSet', args: { sid: sid, id: id2, imgId: im.id, remove: true } } });
+            else if (im.mode !== im.mode0) await api('/api/m/admin/op', { body: { name: 'screenPanelImageSet', args: { sid: sid, id: id2, imgId: im.id, mode: im.mode } } });
+          }
+          for (var j = 0; j < pend.length; j++) {
+            if (pend.length > 1) toast('שולח תמונה ' + (j + 1) + ' מתוך ' + pend.length + '...');
+            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'screenPanelImageAdd', args: { sid: sid, id: id2, image: pend[j].data, mode: pend[j].mode } } });
+          }
+        }
+        toast(isNew ? 'החלונית נוספה' : 'החלונית עודכנה'); closeSheet();
+        adminData = await api('/api/m/admin/data'); await refresh(true); render(true); scrSheet(sid);
+      } catch (e) { btn.disabled = false; if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }
     };
     var r = $('#fR'); if (r) r.onclick = function () { confirmSheet('למחוק את החלונית?', async function () { if (await op('screenPanelDelete', { sid: sid, id: pid }, 'החלונית נמחקה')) scrSheet(sid); }); };
   });
@@ -1370,40 +1419,70 @@ function dtShiftDay(v) {
   var z = function (n) { return ('0' + n).slice(-2); };
   return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
 }
+function fmtDt(v) {
+  var d = new Date(v); if (!v || isNaN(d)) return '';
+  var z = function (n) { return ('0' + n).slice(-2); };
+  return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+}
+function rangeHtml(r) {   // התאריכים בתוך bdi, כדי שסדר הקריאה יישאר מימין לשמאל
+  var a = fmtDt(r.from), b = fmtDt(r.until), w = function (x) { return '<bdi>' + esc(x) + '</bdi>'; };
+  if (a && b) return w(a) + ' ← ' + w(b);
+  return a ? 'מ-' + w(a) + ' (בלי סיום)' : (b ? 'עד ' + w(b) : 'טווח ריק');
+}
+function rangeErr(r, i) {
+  if (!r.from && !r.until) return 'בטווח ' + (i + 1) + ' יש לבחור לפחות תאריך ושעה אחד';
+  if (r.from && r.until && new Date(r.until) <= new Date(r.from)) return 'בטווח ' + (i + 1) + ' שעת הסיום חייבת להיות אחרי שעת ההתחלה';
+  return '';
+}
 function schedSheet(id) {
   var n = adminData.notices.find(function (x) { return x.id === id; }); if (!n) return;
-  var rows = (n.schedule || []).map(function (r) { return { from: r.from || '', until: r.until || '' }; });
+  var rows = (n.schedule || []).map(function (r) { return { from: r.from || '', until: r.until || '', open: false }; });
+  if (!rows.length) rows.push({ from: '', until: '', open: true });
   openSheet('<h2>ניהול זמנים</h2><div class="hint" style="margin-top:0"><b>' + esc(n.title || 'הודעה ללא כותרת') + '</b><br>ההודעה תוצג רק בטווחים שתבחרו. בלי טווחים, היא מוצגת תמיד. הודעה כבויה לא מוצגת גם בתוך טווח.</div>' +
-    '<div id="schL" style="margin-top:12px"></div>' +
+    chkRow('schOff', 'השבתת כל הטווחים', 'ההודעה תוצג תמיד, כל עוד היא לא כבויה. הטווחים נשמרים ואפשר להחזיר אותם.', !!n.scheduleOff) +
+    '<div id="schL" style="margin-top:8px"></div>' +
     '<button class="btn sec2" id="schAdd">' + ico('plus') + ' הוספת טווח זמנים</button>' +
     '<div style="height:18px"></div><button class="btn" id="schS">שמירה</button>', function (sh) {
       function sync() { sh.querySelectorAll('[data-f]').forEach(function (inp) { var r = rows[+inp.dataset.i]; if (r) r[inp.dataset.f] = String(inp.value || '').slice(0, 16); }); }
+      function closeOpen() {   // טווחים פתוחים ותקינים מצטמצמים לשורה; טווח שגוי נשאר פתוח
+        for (var j = 0; j < rows.length; j++) { if (!rows[j].open) continue; var er = rangeErr(rows[j], j); if (er) { toast(er, true); return false; } rows[j].open = false; }
+        return true;
+      }
       function draw() {
+        var off = $('#schOff').checked, now = Date.now();
+        $('#schL').style.opacity = off ? '.5' : '';
         $('#schL').innerHTML = rows.length ? rows.map(function (r, i) {
-          return '<div class="card" style="margin:0 0 10px;padding:12px 14px">' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>טווח ' + (i + 1) + '</b><button class="btn danger" data-rm="' + i + '" style="width:auto;padding:8px 14px;font-size:14px">' + ico('trash') + ' הסרה</button></div>' +
+          if (!r.open) {
+            var past = r.until && new Date(r.until).getTime() <= now, live = !past && (!r.from || new Date(r.from).getTime() <= now);
+            return '<button class="listrow' + (past ? ' off' : '') + '" data-op="' + i + '" style="margin:6px 0;padding:11px 14px"><span class="nm"><b style="font-size:14.5px">טווח ' + (i + 1) + (past ? ' · הסתיים' : (live ? ' · עכשיו' : '')) + '</b><small style="white-space:normal;direction:rtl">' + rangeHtml(r) + '</small></span>' + ico('edit') + '</button>';
+          }
+          return '<div class="card" style="margin:6px 0 10px;padding:12px 14px;border-color:var(--gold)">' +
+            '<b>טווח ' + (i + 1) + '</b>' +
             '<label class="f">מתאריך ושעה</label><input class="in t" type="datetime-local" data-f="from" data-i="' + i + '" value="' + esc(r.from) + '">' +
-            '<label class="f">עד תאריך ושעה</label><input class="in t" type="datetime-local" data-f="until" data-i="' + i + '" value="' + esc(r.until) + '"></div>';
+            '<label class="f">עד תאריך ושעה</label><input class="in t" type="datetime-local" data-f="until" data-i="' + i + '" value="' + esc(r.until) + '">' +
+            '<div class="row2" style="margin-top:12px"><button class="btn" data-done="' + i + '" style="padding:12px">סיום</button><button class="btn danger" data-rm="' + i + '" style="padding:12px">' + ico('trash') + ' הסרה</button></div></div>';
         }).join('') : '<div class="empty" style="padding:16px">אין טווחי זמנים. ההודעה מוצגת תמיד.</div>';
         sh.querySelectorAll('[data-f]').forEach(function (inp) { inp.onchange = sync; inp.oninput = sync; });
         sh.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { sync(); rows.splice(+b.dataset.rm, 1); draw(); }; });
+        sh.querySelectorAll('[data-done]').forEach(function (b) { b.onclick = function () { sync(); var i = +b.dataset.done, er = rangeErr(rows[i], i); if (er) return toast(er, true); rows[i].open = false; draw(); }; });
+        sh.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function () { sync(); if (!closeOpen()) return; rows[+b.dataset.op].open = true; draw(); }; });
       }
       draw();
+      $('#schOff').onchange = function () { sync(); draw(); };
       $('#schAdd').onclick = function () {
-        sync();
+        sync(); if (!closeOpen()) return;
         var last = rows[rows.length - 1];
-        rows.push(last ? { from: dtShiftDay(last.from), until: dtShiftDay(last.until) } : { from: '', until: '' });
+        rows.push(last ? { from: dtShiftDay(last.from), until: dtShiftDay(last.until), open: true } : { from: '', until: '', open: true });
         draw();
         var ins = sh.querySelectorAll('[data-f="from"]'); if (ins.length) ins[ins.length - 1].scrollIntoView({ block: 'center', behavior: 'smooth' });
       };
       $('#schS').onclick = async function () {
         sync();
         var list = rows.filter(function (r) { return r.from || r.until; });
-        for (var i = 0; i < list.length; i++) {
-          if (list[i].from && list[i].until && new Date(list[i].until) <= new Date(list[i].from)) return toast('בטווח ' + (i + 1) + ' שעת הסיום חייבת להיות אחרי שעת ההתחלה', true);
-        }
+        for (var i = 0; i < list.length; i++) { var er = rangeErr(list[i], i); if (er) return toast(er, true); }
+        var off = $('#schOff').checked && list.length > 0;
         this.disabled = true;
-        var ok = await op('noticeScheduleSet', { id: id, schedule: list }, list.length ? 'הזמנים נשמרו · ההודעה תוצג רק בטווחים' : 'הזמנים נמחקו · ההודעה מוצגת תמיד');
+        var ok = await op('noticeScheduleSet', { id: id, schedule: list.map(function (r) { return { from: r.from, until: r.until }; }), off: off }, !list.length ? 'הזמנים נמחקו · ההודעה מוצגת תמיד' : (off ? 'הטווחים הושבתו · ההודעה מוצגת תמיד' : 'הזמנים נשמרו · ההודעה תוצג רק בטווחים'));
         if (!ok) this.disabled = false;
       };
     });

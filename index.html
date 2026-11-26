@@ -3397,7 +3397,8 @@ if (window.__PREVIEW) {
             </div>
             <div class="ds-dialog-body">
                 <p class="field-hint">בחרו מתי ההודעה תוצג. אפשר להוסיף כמה טווחים שרוצים. מחוץ לטווחים ההודעה לא מוצגת. בלי טווחים בכלל, ההודעה מוצגת תמיד. הודעה כבויה לא מוצגת גם בתוך טווח.</p>
-                <div id="notice-sched-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <label class="switch-row"><span class="switch-text">השבתת כל הטווחים (ההודעה תוצג תמיד, כל עוד היא לא כבויה)</span><input type="checkbox" class="sw" id="notice-sched-off" onchange="noticeSchedSync(); noticeSchedRender()"></label>
+                <div id="notice-sched-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
                 <div class="btn-row">
                     <button type="button" class="btn btn-ghost" onclick="noticeSchedAddRow()"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-plus"/></svg>הוספת טווח זמנים</button>
                 </div>
@@ -3594,6 +3595,7 @@ if (window.__PREVIEW) {
         <symbol id="ic-notices" viewBox="0 0 24 24"><path d="M6.6 8.4h10.8a1 1 0 0 1 1 1v9.1a1 1 0 0 1-1 1H6.6a1 1 0 0 1-1-1V9.4a1 1 0 0 1 1-1z" /><path d="M8.7 12.6h6.6" /><path d="M8.7 15.6h4.2" /><circle cx="12" cy="5.4" r="1.8" /><path d="M12 7.2v1.2" /></symbol>
         <symbol id="ic-messages" viewBox="0 0 24 24"><path d="M5 4.6h14a1.4 1.4 0 0 1 1.4 1.4v6.6a1.4 1.4 0 0 1-1.4 1.4h-8.3L7 15.7V14H5a1.4 1.4 0 0 1-1.4-1.4V6A1.4 1.4 0 0 1 5 4.6z" /><path d="M3.6 19.2h6" /><path d="M11.6 19.2h4.1" /><path d="M17.7 19.2h2.7" /></symbol>
         <symbol id="ic-alerts" viewBox="0 0 24 24"><path d="M6.2 16.6h11.6l-1.4-2.1v-3.6a4.4 4.4 0 1 0-8.8 0v3.6z" /><path d="M10.3 19.1a1.9 1.9 0 0 0 3.4 0" /><path d="M12 4.5v1.8" /></symbol>
+        <symbol id="ic-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></symbol>
         <symbol id="ic-design" viewBox="0 0 24 24"><path d="M3.6 5.4h16.8a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1V6.4a1 1 0 0 1 1-1z" /><path d="M2.6 9.7h18.8" /><path d="M12 9.7v7.2" /><path d="M12 16.9v3.6" /><path d="M8.9 20.5h6.2" /></symbol>
         <symbol id="ic-yahrzeit" viewBox="0 0 24 24"><path d="M12 2.8c1.7 2.1 2.5 3.6 2.5 4.8A2.5 2.5 0 0 1 12 10.1a2.5 2.5 0 0 1-2.5-2.5c0-1.2.8-2.7 2.5-4.8z" /><rect x="8" y="12.4" width="8" height="8.6" rx="1.2" /><path d="M12 10.1v2.3" /></symbol>
 <symbol id="ic-system" viewBox="0 0 24 24"><path d="M4 7.4h3.6" /><path d="M12.4 7.4h7.6" /><circle cx="10" cy="7.4" r="2.1" /><path d="M4 12h8.6" /><path d="M17.4 12h2.6" /><circle cx="15" cy="12" r="2.1" /><path d="M4 16.6h1.6" /><path d="M10.4 16.6h9.6" /><circle cx="8" cy="16.6" r="2.1" /></symbol>
@@ -10258,9 +10260,11 @@ if (window.__PREVIEW) {
         function noticeSchedRanges(p) {
             return (p && Array.isArray(p.schedule)) ? p.schedule.filter(r => r && (r.from || r.until)) : [];
         }
+        // "השבתת כל הטווחים": הטווחים נשמרים, אבל ההודעה מוצגת תמיד (כל עוד היא לא כבויה)
+        function noticeSchedActive(p) { return !!p && !p.scheduleOff && noticeSchedRanges(p).length > 0; }
         function noticeInSchedule(p, nowDate) {
+            if (!noticeSchedActive(p)) return true;
             const rs = noticeSchedRanges(p);
-            if (!rs.length) return true;
             const t = (nowDate || new Date()).getTime();
             return rs.some(r => {
                 const f = r.from ? Date.parse(r.from) : NaN, u = r.until ? Date.parse(r.until) : NaN;
@@ -10292,6 +10296,7 @@ if (window.__PREVIEW) {
         function noticeScheduleSummary(p) {
             const rs = noticeSchedRanges(p);
             if (!rs.length) return '';
+            if (p.scheduleOff) return 'טווחי הזמנים מושבתים (' + rs.length + ' שמורים). ההודעה מוצגת תמיד, כל עוד היא לא כבויה.';
             const now = Date.now();
             const future = rs.filter(r => !r.until || Date.parse(r.until) > now);
             let txt = 'מתוזמנת: ' + rs.length + (rs.length === 1 ? ' טווח זמנים' : ' טווחי זמנים') + '. ';
@@ -10306,27 +10311,80 @@ if (window.__PREVIEW) {
             const p = (typeof getActiveNoticePanel === 'function') ? getActiveNoticePanel() : null;
             const txt = p ? noticeScheduleSummary(p) : '';
             if (el) { el.textContent = txt; el.style.display = txt ? '' : 'none'; }
-            if (btn) { btn.style.borderColor = txt ? 'var(--accent)' : ''; btn.style.color = txt ? 'var(--accent)' : ''; btn.style.background = txt ? 'var(--accent-soft)' : ''; }
+            const on = !!p && noticeSchedActive(p);
+            if (btn) { btn.style.borderColor = on ? 'var(--accent)' : ''; btn.style.color = on ? 'var(--accent)' : ''; btn.style.background = on ? 'var(--accent-soft)' : ''; }
         }
-        let noticeSchedEditId = null;
-        function noticeSchedRowHtml(r) {
-            return '<div class="notice-sched-row grid cols-2" style="align-items: end; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px;">' +
-                '<label class="field"><span class="field-label">מתאריך ושעה</span><input type="datetime-local" class="ns-from" value="' + escapeHtml(r.from || '') + '"></label>' +
-                '<div style="display: flex; gap: 8px; align-items: end;"><label class="field" style="flex: 1;"><span class="field-label">עד תאריך ושעה</span><input type="datetime-local" class="ns-until" value="' + escapeHtml(r.until || '') + '"></label>' +
-                '<button type="button" class="btn btn-danger" onclick="this.closest(\'.notice-sched-row\').remove()" title="הסרת הטווח" aria-label="הסרת הטווח"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-trash"/></svg></button></div></div>';
+        // החלון: טווח שסיימו להגדיר מצטמצם לשורה צרה, ולחיצה עליה פותחת אותו שוב לעריכה
+        let noticeSchedEditId = null, noticeSchedRows = [];
+        function schedRowText(r) {
+            const a = r.from ? fmtSchedDate(r.from) : '', b = r.until ? fmtSchedDate(r.until) : '';
+            if (a && b) return a + '  ←  ' + b;
+            return a ? 'מ-' + a + ' (בלי סיום)' : (b ? 'עד ' + b : 'טווח ריק');
         }
-        function noticeSchedAddRow() {
+        function schedRowCheck(r, i) {
+            if (!r.from && !r.until) return 'בטווח ' + (i + 1) + ' יש לבחור לפחות תאריך ושעה אחד';
+            if (r.from && r.until && Date.parse(r.until) <= Date.parse(r.from)) return 'בטווח ' + (i + 1) + ' שעת הסיום חייבת להיות אחרי שעת ההתחלה';
+            return '';
+        }
+        function noticeSchedStatus(msg) {
+            const st = document.getElementById('notice-sched-status');
+            if (st) { st.textContent = msg || ''; st.classList.toggle('status-error', !!msg); }
+        }
+        function noticeSchedSync() {
+            document.querySelectorAll('#notice-sched-list .notice-sched-row[data-i]').forEach(row => {
+                const r = noticeSchedRows[+row.dataset.i], f = row.querySelector('.ns-from'), u = row.querySelector('.ns-until');
+                if (r && f && u) { r.from = f.value; r.until = u.value; }
+            });
+        }
+        function noticeSchedRender() {
             const list = document.getElementById('notice-sched-list');
             if (!list) return;
-            const rows = list.querySelectorAll('.notice-sched-row');
-            const last = rows.length ? rows[rows.length - 1] : null;
-            // טווח חדש מתחיל ביום שאחרי הטווח האחרון, באותן שעות (נוח כשמוסיפים כמה ימים ברצף)
-            let from = '', until = '';
-            if (last) {
-                const shift = v => { const d = new Date(v); if (isNaN(d)) return ''; d.setDate(d.getDate() + 1); const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
-                from = shift(last.querySelector('.ns-from').value); until = shift(last.querySelector('.ns-until').value);
+            const off = !!(document.getElementById('notice-sched-off') || {}).checked;
+            const now = Date.now();
+            list.style.opacity = off ? '0.5' : '';
+            if (!noticeSchedRows.length) { list.innerHTML = '<p class="note">אין טווחי זמנים. ההודעה מוצגת תמיד.</p>'; return; }
+            list.innerHTML = noticeSchedRows.map((r, i) => {
+                if (!r.open) {
+                    const past = r.until && Date.parse(r.until) <= now, live = !past && (!r.from || Date.parse(r.from) <= now);
+                    const tag = past ? ' · הסתיים' : (live ? ' · עכשיו' : '');
+                    return '<div class="notice-sched-row" style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);' + (past ? ' opacity: 0.6;' : '') + '">' +
+                        '<button type="button" onclick="noticeSchedOpen(' + i + ')" title="לחצו לעריכה" style="flex: 1; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: right; font: inherit; color: inherit;">' +
+                        '<strong style="min-width: 4.5rem;">טווח ' + (i + 1) + '</strong><span style="direction: rtl;">' + escapeHtml(schedRowText(r)) + '</span><span style="color: var(--accent); font-size: 0.85em;">' + tag + '</span>' +
+                        '<svg class="ic" width="16" height="16" aria-hidden="true" style="margin-inline-start: auto; color: var(--text-dim);"><use href="#ic-pencil"/></svg></button>' +
+                        '<button type="button" class="icon-btn" onclick="noticeSchedRemove(' + i + ')" title="הסרת הטווח" aria-label="הסרת הטווח"><svg class="ic" width="16" height="16" aria-hidden="true"><use href="#ic-trash"/></svg></button></div>';
+                }
+                return '<div class="notice-sched-row" data-i="' + i + '" style="display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft);">' +
+                    '<strong>טווח ' + (i + 1) + '</strong>' +
+                    '<div class="grid cols-2" style="gap: 8px;">' +
+                    '<label class="field"><span class="field-label">מתאריך ושעה</span><input type="datetime-local" class="ns-from" value="' + escapeHtml(r.from || '') + '"></label>' +
+                    '<label class="field"><span class="field-label">עד תאריך ושעה</span><input type="datetime-local" class="ns-until" value="' + escapeHtml(r.until || '') + '"></label></div>' +
+                    '<div class="btn-row"><button type="button" class="btn btn-primary" onclick="noticeSchedDone(' + i + ')">סיום</button>' +
+                    '<button type="button" class="btn btn-danger" onclick="noticeSchedRemove(' + i + ')"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-trash"/></svg>הסרת הטווח</button></div></div>';
+            }).join('');
+        }
+        function noticeSchedOpen(i) { noticeSchedSync(); noticeSchedRows.forEach((r, j) => { if (j !== i && r.open && !schedRowCheck(r, j)) r.open = false; }); noticeSchedRows[i].open = true; noticeSchedStatus(''); noticeSchedRender(); }
+        function noticeSchedDone(i) {
+            noticeSchedSync();
+            const err = schedRowCheck(noticeSchedRows[i], i);
+            if (err) { noticeSchedStatus(err); return; }
+            noticeSchedRows[i].open = false; noticeSchedStatus(''); noticeSchedRender();
+        }
+        function noticeSchedRemove(i) { noticeSchedSync(); noticeSchedRows.splice(i, 1); noticeSchedStatus(''); noticeSchedRender(); }
+        function noticeSchedAddRow() {
+            noticeSchedSync();
+            for (let j = 0; j < noticeSchedRows.length; j++) {
+                const r = noticeSchedRows[j];
+                if (!r.open) continue;
+                const err = schedRowCheck(r, j);
+                if (err) { noticeSchedStatus(err); return; }
+                r.open = false;
             }
-            list.insertAdjacentHTML('beforeend', noticeSchedRowHtml({ from, until }));
+            // טווח חדש מתחיל ביום שאחרי הטווח האחרון, באותן שעות (נוח כשמוסיפים כמה ימים ברצף)
+            const last = noticeSchedRows[noticeSchedRows.length - 1];
+            const shift = v => { const d = new Date(v); if (!v || isNaN(d)) return ''; d.setDate(d.getDate() + 1); const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+            noticeSchedRows.push({ from: last ? shift(last.from) : '', until: last ? shift(last.until) : '', open: true });
+            noticeSchedStatus('');
+            noticeSchedRender();
         }
         function openNoticeScheduleDialog() {
             const p = (typeof getActiveNoticePanel === 'function') ? getActiveNoticePanel() : null;
@@ -10334,11 +10392,11 @@ if (window.__PREVIEW) {
             noticeSchedEditId = p.id;
             const t = document.getElementById('notice-sched-title');
             if (t) t.textContent = 'ניהול זמנים: ' + (p.title || 'הודעה ללא כותרת');
-            const list = document.getElementById('notice-sched-list');
-            const rs = noticeSchedRanges(p);
-            list.innerHTML = rs.map(noticeSchedRowHtml).join('');
-            if (!rs.length) noticeSchedAddRow();
-            const st = document.getElementById('notice-sched-status'); if (st) { st.textContent = ''; st.classList.remove('status-error'); }
+            noticeSchedRows = noticeSchedRanges(p).map(r => ({ from: r.from || '', until: r.until || '', open: false }));
+            const off = document.getElementById('notice-sched-off'); if (off) off.checked = !!p.scheduleOff;
+            if (!noticeSchedRows.length) noticeSchedRows.push({ from: '', until: '', open: true });
+            noticeSchedStatus('');
+            noticeSchedRender();
             document.getElementById('notice-sched-modal').style.display = 'flex';
         }
         function closeNoticeScheduleDialog() {
@@ -10347,13 +10405,13 @@ if (window.__PREVIEW) {
         }
         function saveNoticeScheduleDialog() {
             const p = (noticesSettings.panels || []).find(x => x.id === noticeSchedEditId);
-            const st = document.getElementById('notice-sched-status');
             if (!p) { closeNoticeScheduleDialog(); return; }
-            const raw = Array.from(document.querySelectorAll('#notice-sched-list .notice-sched-row')).map(row => ({ from: row.querySelector('.ns-from').value, until: row.querySelector('.ns-until').value }));
+            noticeSchedSync();
             let list;
-            try { list = normalizeNoticeSchedule(raw); }
-            catch (e) { if (st) { st.textContent = e.message; st.classList.add('status-error'); } return; }
+            try { list = normalizeNoticeSchedule(noticeSchedRows); }
+            catch (e) { noticeSchedStatus(e.message); return; }
             if (list.length) p.schedule = list; else delete p.schedule;
+            if (document.getElementById('notice-sched-off').checked && list.length) p.scheduleOff = true; else delete p.scheduleOff;
             localStorage.setItem('noticesSettings', JSON.stringify(noticesSettings));
             closeNoticeScheduleDialog();
             noticeSchedSig = null;
@@ -10366,7 +10424,7 @@ if (window.__PREVIEW) {
         let noticeSchedSig = null;
         function noticeSchedTick() {
             try {
-                const sig = (noticesSettings.panels || []).filter(p => noticeSchedRanges(p).length).map(p => p.id + ':' + (noticeInSchedule(p) ? 1 : 0)).join(',');
+                const sig = (noticesSettings.panels || []).filter(p => noticeSchedActive(p)).map(p => p.id + ':' + (noticeInSchedule(p) ? 1 : 0)).join(',');
                 if (noticeSchedSig !== null && sig !== noticeSchedSig) {
                     startNoticesRotation();
                     const m = document.getElementById('settings-modal');
@@ -10411,7 +10469,7 @@ if (window.__PREVIEW) {
         function noticePanelNavLabel(p, idx) {
             const slotName = getSlotName(panelSlotNow(p));
             const tag = !slotName ? ' — לא מוצגת בפריסה זו' : (noticesLayoutNow() !== '100' ? ` · ${slotName}` : '');
-            const sched = (p.enabled !== false && noticeSchedRanges(p).length) ? (noticeInSchedule(p) ? ' · מתוזמנת' : ' · מתוזמנת (לא מוצגת כעת)') : '';
+            const sched = (p.enabled !== false && noticeSchedActive(p)) ? (noticeInSchedule(p) ? ' · מתוזמנת' : ' · מתוזמנת (לא מוצגת כעת)') : '';
             return `חלונית ${idx + 1}: ${p.title || 'ללא כותרת'}${tag}${p.enabled === false ? ' · כבויה' : ''}${sched}`;
         }
 
@@ -21152,7 +21210,7 @@ function filterImagesByActivePanelForSlot(slot) {
         function scrPanelAdminData(sc, p) {
             var kind = scrPanelKind(p), eh = '';
             if (kind === 'notice') { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } }
-            var o = { id: p.id, kind: kind, title: p.title || '', slot: p.slot || 1, duration: p.duration || 10, showTitle: p.showTitle !== false, showFrame: p.showFrame !== false, showBackground: p.showBackground !== false, enabled: p.enabled !== false, text: kind === 'notice' ? panelText(p) : '', html: eh, images: (p.images || []).length, kindFont: p.kindFont || 28 };
+            var o = { id: p.id, kind: kind, title: p.title || '', slot: p.slot || 1, duration: p.duration || 10, showTitle: p.showTitle !== false, showFrame: p.showFrame !== false, showBackground: p.showBackground !== false, enabled: p.enabled !== false, text: kind === 'notice' ? panelText(p) : '', html: eh, images: (p.images || []).map(function (im) { return { id: im.id, mode: im.mode || 'full' }; }), kindFont: p.kindFont || 28 };
             if (kind === 'prayers') o.prayers = (p.prayers || []).map(function (e) { var c = ''; try { c = calculatePrayerTime(Object.assign({}, e, { group: 'chol' })); } catch (x) {} return { name: e.name || '', room: e.room || '', type: e.type || 'fixed', time: e.time || '', offset: parseInt(e.offset, 10) || 0, calc: c }; });
             if (kind === 'lessons') o.lessons = (p.lessons || []).map(function (l) { var c = ''; try { c = (!l.type || l.type === 'fixed') ? (l.time || '') : calculatePrayerTime(l); } catch (x) {} return { topic: l.topicRabbi || '', day: l.day || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, calc: c }; });
             if (kind === 'zmanim') {
@@ -21256,7 +21314,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 zmanTypes: zmanTypes,
                 prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p) }; }),
                 lessons: torahLessonsArray.map(function (l, i) { return { i: i, topic: l.topicRabbi || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, day: l.day || '', calc: lessonTime(l) }; }),
-                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), shown: noticeIsShown(p) }; }),
+                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
                 messages: (messageSettings.messages || []).map(function (m) { return { text: m, locked: m === DEFAULT_WELCOME_MESSAGE }; }),
                 messageInterval: messageSettings.interval || 10,
                 slots: getActiveSlotsForLayout(noticesLayoutNow()).map(function (n) { return { n: n, name: getSlotName(n) }; }),
@@ -21380,6 +21438,34 @@ function filterImagesByActivePanelForSlot(slot) {
                 scrApplyPanelRemote(sc, p, d);
                 scrSave();
             },
+            // תמונה לחלונית במסך (מהטלפון). התמונה נשמרת בלוח בלבד ולא נשלחת חזרה לאפליקציה
+            screenPanelImageAdd: async function (d) {
+                var sc = scrGet(d.sid), p = (sc.panels || []).find(function (x) { return x.id === d.id; });
+                if (!p) throw new Error('החלונית לא נמצאה');
+                if (scrIsMemorial(sc) || scrPanelKind(p) !== 'notice') throw new Error('בחלונית מסוג זה אי אפשר להוסיף תמונה');
+                var img = typeof d.image === 'string' ? d.image : '';
+                if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(img)) throw new Error('קובץ התמונה אינו תקין');
+                if (img.length > 14e6) throw new Error('קובץ התמונה גדול מדי');
+                var mode = ['full', 'right', 'left'].indexOf(d.mode) >= 0 ? d.mode : 'full';
+                var iid = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+                scrImgData[iid] = img;
+                await DashboardDB.setItem('scr_img_' + iid, img);
+                if (!Array.isArray(p.images)) p.images = [];
+                p.images.push({ id: iid, mode: mode, x: 25, y: 25, w: 50, h: 50, rot: 0 });
+                scrSave();
+                return { imgId: iid };
+            },
+            screenPanelImageSet: function (d) {
+                var sc = scrGet(d.sid), p = (sc.panels || []).find(function (x) { return x.id === d.id; });
+                if (!p) throw new Error('החלונית לא נמצאה');
+                var im = (p.images || []).find(function (x) { return x.id === d.imgId; });
+                if (!im) throw new Error('התמונה לא נמצאה');
+                if (d.remove) {
+                    delete scrImgData[im.id]; DashboardDB.setItem('scr_img_' + im.id, '');
+                    p.images = p.images.filter(function (x) { return x !== im; });
+                } else if (['full', 'right', 'left'].indexOf(d.mode) >= 0) im.mode = d.mode;
+                scrSave();
+            },
             screenPanelDelete: function (d) {
                 var sc = scrGet(d.sid), i = (sc.panels || []).findIndex(function (x) { return x.id === d.id; });
                 if (i < 0) throw new Error('החלונית לא נמצאה');
@@ -21423,6 +21509,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (!p) throw new Error('החלונית לא נמצאה');
                 var list = normalizeNoticeSchedule(d.schedule);
                 if (list.length) p.schedule = list; else delete p.schedule;
+                if (d.off && list.length) p.scheduleOff = true; else delete p.scheduleOff;
                 saveNotices();
                 try { noticeSchedSig = null; } catch (e) {}
             },

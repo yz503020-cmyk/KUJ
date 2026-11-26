@@ -289,7 +289,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     '/app/icon-192.png': ['icon-192.png', 'image/png'], '/app/icon-512.png': ['icon-512.png', 'image/png'], '/app/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png']
   };
   const MOBILE_OPS = new Set(['noticeAdd', 'noticeUpdate', 'noticeDelete', 'messagesSet', 'prayersSet', 'lessonsSet', 'noticeLayoutSet', 'noticeImageSet', 'holidayNoticeAdd', 'holidayNoticeUpdate', 'holidayNoticeDelete', 'holidayPrayersSet', 'noticeScheduleSet',
-    'screenMainSet', 'screenAdd', 'screenUpdate', 'screenDelete', 'screenPanelAdd', 'screenPanelUpdate', 'screenPanelDelete',
+    'screenMainSet', 'screenAdd', 'screenUpdate', 'screenDelete', 'screenPanelAdd', 'screenPanelUpdate', 'screenPanelDelete', 'screenPanelImageAdd', 'screenPanelImageSet',
     'yahrzeitAdd', 'yahrzeitBulkAdd', 'yahrzeitDelete', 'yahrzeitOptions']);
   function cors(h) { return Object.assign({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Private-Network': 'true' }, h || {}); }
   function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj), cors({ 'Content-Type': 'application/json; charset=utf-8' })); }
