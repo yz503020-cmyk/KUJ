@@ -7,5 +7,22 @@
   "dependencies": {
     "qrcode": "^1.5.4"
   },
-  "author": "Luach Digital"
+  "author": "Luach Digital",
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.luach.digital",
+    "artifactName": "Luach-portable.exe",
+    "files": [
+      "**/*",
+      "!.github/**",
+      "!dist/**"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico"
+    }
+  }
 }

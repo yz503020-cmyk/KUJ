@@ -1,8 +1,10 @@
-name: Build
+name: Build portable
 on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -10,10 +12,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
       - run: npm install
-      - run: npx electron-builder --win --publish never
-      - uses: actions/upload-artifact@v4
+      - run: npx electron-builder --win portable --publish never
+      - uses: softprops/action-gh-release@v2
         with:
-          name: app-windows
-          path: dist/*.exe
+          tag_name: build-${{ github.run_number }}
+          name: גרסה ${{ github.run_number }}
+          files: |
+            dist/Luach-portable.exe
+            dist/win-unpacked/resources/app.asar
