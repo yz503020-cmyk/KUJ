@@ -310,10 +310,11 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     } catch (e) { /* נשתמש בקודם */ }
     return snapCache;
   }
-  function serveMobileFile(res, p) {
+  function serveMobileFile(req, res, p) {
     const f = MOBILE_FILES[p]; if (!f) return false;
     fs.readFile(path.join(MOBILE_DIR, f[0]), (err, data) => {
       if (err) return send(res, 404, 'Not found');
+      if (/javascript|html|json/.test(f[1])) return sendZ(req, res, 200, data, { 'Content-Type': f[1], 'Cache-Control': 'no-cache' });
       send(res, 200, data, { 'Content-Type': f[1], 'Cache-Control': 'no-cache' });
     });
     return true;
@@ -326,7 +327,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       const s = await getSnapshot();
       if (!s) return sendJson(res, 503, { message: 'הלוח לא זמין כרגע' });
       const sOut = (cfg.shulName && typeof s === 'string' && s.charAt(0) === '{') ? '{"shul":' + JSON.stringify(cfg.shulName) + ',' + s.slice(1) : s;
-      return send(res, 200, sOut, cors({ 'Content-Type': 'application/json; charset=utf-8' }));
+      return sendZ(req, res, 200, sOut, cors({ 'Content-Type': 'application/json; charset=utf-8' }));   // דחוס (gzip) כשהדפדפן תומך; התוכן זהה
     }
     if (p === '/api/m/login' && req.method === 'POST') {
       if (!cfg.adminEnabled) return sendJson(res, 403, { message: 'הניהול מרחוק כבוי' });
@@ -356,7 +357,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       }
       if (p === '/api/m/admin/data') {
         let d; try { d = await execJs(w, 'window.__mobileAdminData()', 15000); } catch (e) { return sendJson(res, 503, { message: 'הלוח לא מגיב כרגע, נסו שוב בעוד רגע' }); }
-        return send(res, 200, d, cors({ 'Content-Type': 'application/json; charset=utf-8' }));
+        return sendZ(req, res, 200, d, cors({ 'Content-Type': 'application/json; charset=utf-8' }));
       }
       if (p === '/api/m/admin/op' && req.method === 'POST') {
         let body = {}; try { body = JSON.parse(await readBody(req, 30 * 1024 * 1024)); } catch (e) { return sendJson(res, 400, { message: 'בקשה לא תקינה' }); }
@@ -386,7 +387,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       if (p === '/' ) { res.writeHead(302, { Location: (cfg.viewEnabled || cfg.adminEnabled) ? '/app/' + (cfg.viewEnabled ? '' : '?r=admin') : '/view' }); return res.end(); }
       if (p.startsWith('/api/m/')) return await handleMobileApi(req, res, p);
       if (p === '/app') { res.writeHead(302, { Location: '/app/' + u.search }); return res.end(); }
-      if (p.startsWith('/app/')) { if (!cfg.viewEnabled && !cfg.adminEnabled) return send(res, 404, 'כבוי'); if (serveMobileFile(res, p)) return; }
+      if (p.startsWith('/app/')) { if (!cfg.viewEnabled && !cfg.adminEnabled) return send(res, 404, 'כבוי'); if (serveMobileFile(req, res, p)) return; }
       if (p.startsWith('/assets/')) return serveStatic(req, res, p);
 
       if (p === '/view') {

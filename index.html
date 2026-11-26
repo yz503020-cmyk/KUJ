@@ -21358,6 +21358,8 @@ function filterImagesByActivePanelForSlot(slot) {
                 return { heading: fam.heading || 'default', content: fam.content || 'default', list: list, stacks: FONT_FAMILY_STACKS };
             } catch (e) { return null; }
         }
+        // בכל רענון נשלח רק הגופן הנוכחי; הרשימה המלאה נשלחת פעם אחת (fontsInfo)
+        function fontsCur() { var fam = appSettings.fontFamilySettings || defaultAppSettings.fontFamilySettings || {}; return { heading: fam.heading || 'default', content: fam.content || 'default' }; }
         // הגדרות הגופנים שארוזים בתוכנה, כדי שהאפליקציה תציג תצוגה מקדימה באותו כתב
         function fontFaces() {
             var out = [];
@@ -21377,7 +21379,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 layout: LAYOUT_NUM[noticesLayoutNow()] || 1,
                 slotNames: (typeof NOTICE_SLOT_NAMES !== 'undefined') ? NOTICE_SLOT_NAMES : {},
                 geo: noticeGeo(),
-                fonts: fontsAdmin(),
+                fonts: fontsCur(),
                 holiday: holidayAdmin(),
                 screens: screensAdmin()
             });
@@ -21576,7 +21578,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 applyFontFamily();
                 saveAppSettingsLS();
             },
-            fontsInfo: function () { return { faces: fontFaces() }; },
+            fontsInfo: function () { var f = fontsAdmin() || {}; return { faces: fontFaces(), list: f.list || [], stacks: f.stacks || {} }; },
             noticeScheduleSet: function (d) {
                 var p = (noticesSettings.panels || []).find(function (x) { return x.id === d.id; });
                 if (!p) throw new Error('החלונית לא נמצאה');

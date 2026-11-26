@@ -371,7 +371,7 @@ async function refresh(force) {
     snap = await api('/api/m/snapshot', { timeout: 9000 }); snapAt = Date.now(); online = true;
     try { localStorage.setItem('luach_snap', JSON.stringify({ s: snap, t: snapAt })); } catch (e) {}
     ensureTicket();
-    if (mode === 'admin' && !adminPreview) { try { adminData = await api('/api/m/admin/data'); } catch (e) { if (e.message === 'unauth') return; } }
+    if (mode === 'admin' && !adminPreview) { try { adminData = await api('/api/m/admin/data'); } catch (e) { if (e.message === 'unauth') return; } if (adminData && !fontMeta) ensureFonts(); }
   } catch (e) { if (e.message === 'unauth') return; online = false; if (e.status === 403) { render(); return; } }
   var sg = sigOf();
   if (sg === lastSig) { setConn(); return; }      // לא השתנה דבר: אין סיבה לצייר מחדש (וכך העמוד לא קופץ)
@@ -757,27 +757,32 @@ function adminMore() {
 }
 function installCard() { return installBanner(); }
 /* ============ סוג הכתב בלוח ============ */
-var fontsLoaded = false;
-async function ensureFonts() {   // טוען מהלוח את הגופנים הארוזים בתוכנה, לתצוגה מקדימה באותו כתב
-  if (fontsLoaded) return;
+var fontsLoaded = false, fontMeta = null, fontsP = null;
+// רשימת הגופנים והגדרות הגופנים נטענות מהלוח פעם אחת בלבד (ולא בכל רענון)
+function ensureFonts() { if (!fontsP) fontsP = loadFonts().then(function (ok) { if (!ok) fontsP = null; }); return fontsP; }
+async function loadFonts() {
+  if (fontsLoaded) return true;
   try {
     var r = await api('/api/m/admin/op', { body: { name: 'fontsInfo', args: {} } });
+    fontMeta = { list: r.list || [], stacks: r.stacks || {} };
     var css = (r.faces || []).map(function (f) { return f.replace(/url\("\/(assets\/fonts\/[^"]+)"\)/, function (m, u) { return 'url("' + S.server + '/' + u + '")'; }); }).join('\n');
     var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); fontsLoaded = true;
-  } catch (e) { /* בלי תצוגה מקדימה */ }
+    return true;
+  } catch (e) { return false; }
 }
 function fontOpts(cur) {
-  var f = adminData.fonts, groups = {}, order = [];
+  var f = fontMeta || { list: [] }, groups = {}, order = [];
   f.list.forEach(function (o) { var g = o[2] || ''; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(o); });
   return order.map(function (g) {
     var opts = groups[g].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
     return g ? '<optgroup label="' + esc(g) + '">' + opts + '</optgroup>' : opts;
   }).join('');
 }
-function fontStack(k) { var f = adminData && adminData.fonts; return f ? (f.stacks[k] || f.stacks['default'] || '') : ''; }
-function fontsSheet() {
+function fontStack(k) { var f = fontMeta; return f ? (f.stacks[k] || f.stacks['default'] || '') : ''; }
+async function fontsSheet() {
   var f = adminData && adminData.fonts; if (!f) return toast('הלוח לא מסר את רשימת הגופנים', true);
-  ensureFonts();
+  if (!fontMeta) { toast('טוען את רשימת הגופנים...'); await ensureFonts(); }
+  if (!fontMeta || !fontMeta.list.length) return toast('לא הצלחנו לטעון את רשימת הגופנים. נסו שוב.', true);
   var prev = function (id, k, txt, size) { return '<div id="' + id + '" style="margin-top:8px;padding:12px 14px;border-radius:12px;background:var(--card2);font-size:' + size + 'px;text-align:center;font-family:' + esc(fontStack(k)) + '">' + txt + '</div>'; };
   openSheet('<h2>סוג הכתב בלוח</h2><div class="hint" style="margin-top:0">הגופן של כל הלוח. בהודעה מסוימת אפשר לבחור גופן אחר בעריכת ההודעה.</div>' +
     '<label class="f">גופן הכותרות</label><select class="in" id="fH">' + fontOpts(f.heading) + '</select>' + prev('pvH', f.heading, 'זמני תפילות · הודעות ועדכונים', 22) +
@@ -1346,7 +1351,7 @@ function noticeSheet(id) {
   openSheet('<h2>' + (id ? 'עריכת הודעה' : 'הודעה חדשה') + '</h2>' +
     '<label class="f">כותרת <span style="font-weight:400">· בלי כותרת, לא תוצג כותרת בהודעה</span></label><input class="in" id="fT" value="' + esc(n.title) + '" placeholder="למשל: שיעור מיוחד הערב (אפשר להשאיר ריק)">' +
     slotHtml +
-    (adminData.fonts ? '<label class="f">גופן ההודעה</label><select class="in" id="fFont">' + fontOpts(n.fontKey || 'default') + '</select>' : '') +
+    (fontMeta && fontMeta.list.length ? '<label class="f">גופן ההודעה</label><select class="in" id="fFont">' + fontOpts(n.fontKey || 'default') + '</select>' : '') +
     '<label class="f">תוכן ההודעה <span style="font-weight:400">· בלי סימון, העיצוב חל על כל הטקסט</span></label>' +
     '<div class="tb" id="tb">' +
     '<button data-cmd="bold" aria-label="מודגש"><b>B</b></button><button data-cmd="italic" aria-label="נטוי"><i>I</i></button><button data-cmd="underline" aria-label="קו תחתון"><u>U</u></button>' +
