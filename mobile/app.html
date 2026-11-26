@@ -749,12 +749,47 @@ function adminMore() {
   return '<div class="hero"><div class="day">עוד</div></div>' +
     '<div class="card"><h3>חיבור</h3><div style="font-weight:600;word-break:break-all" class="t">' + esc(S.server) + '</div><div class="hint">מחובר כגבאי</div></div>' +
     '<button class="btn sec2" data-go="screens">' + ico('monitor') + ' מסכים מתחלפים</button><div style="height:10px"></div>' +
+    '<button class="btn sec2" id="bFonts"><b style="font-family:serif;font-size:18px;line-height:1">א</b> סוג הכתב בלוח</button><div style="height:10px"></div>' +
     '<button class="btn sec2" data-q="preview">' + ico('eye') + ' תצוגת מתפלל</button><div style="height:10px"></div>' +
     '<a class="btn sec2" style="text-decoration:none" href="' + esc(S.server) + '/admin" target="_blank" rel="noopener">ממשק ניהול מלא (למחשב)</a>' +
     '<div class="hint">בממשק המלא אפשר לשנות עיצובים, התראות קוליות, תמונות ועוד.</div>' + installCard() +
     '<div style="height:14px"></div><button class="btn danger" id="bOut">יציאה מהניהול</button><div style="height:10px"></div><button class="btn sec2" id="bDis">החלפת שרת</button>';
 }
 function installCard() { return installBanner(); }
+/* ============ סוג הכתב בלוח ============ */
+var fontsLoaded = false;
+async function ensureFonts() {   // טוען מהלוח את הגופנים הארוזים בתוכנה, לתצוגה מקדימה באותו כתב
+  if (fontsLoaded) return;
+  try {
+    var r = await api('/api/m/admin/op', { body: { name: 'fontsInfo', args: {} } });
+    var css = (r.faces || []).map(function (f) { return f.replace(/url\("\/(assets\/fonts\/[^"]+)"\)/, function (m, u) { return 'url("' + S.server + '/' + u + '")'; }); }).join('\n');
+    var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); fontsLoaded = true;
+  } catch (e) { /* בלי תצוגה מקדימה */ }
+}
+function fontOpts(cur) {
+  var f = adminData.fonts, groups = {}, order = [];
+  f.list.forEach(function (o) { var g = o[2] || ''; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(o); });
+  return order.map(function (g) {
+    var opts = groups[g].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+    return g ? '<optgroup label="' + esc(g) + '">' + opts + '</optgroup>' : opts;
+  }).join('');
+}
+function fontStack(k) { var f = adminData && adminData.fonts; return f ? (f.stacks[k] || f.stacks['default'] || '') : ''; }
+function fontsSheet() {
+  var f = adminData && adminData.fonts; if (!f) return toast('הלוח לא מסר את רשימת הגופנים', true);
+  ensureFonts();
+  var prev = function (id, k, txt, size) { return '<div id="' + id + '" style="margin-top:8px;padding:12px 14px;border-radius:12px;background:var(--card2);font-size:' + size + 'px;text-align:center;font-family:' + esc(fontStack(k)) + '">' + txt + '</div>'; };
+  openSheet('<h2>סוג הכתב בלוח</h2><div class="hint" style="margin-top:0">הגופן של כל הלוח. בהודעה מסוימת אפשר לבחור גופן אחר בעריכת ההודעה.</div>' +
+    '<label class="f">גופן הכותרות</label><select class="in" id="fH">' + fontOpts(f.heading) + '</select>' + prev('pvH', f.heading, 'זמני תפילות · הודעות ועדכונים', 22) +
+    '<label class="f">גופן התוכן</label><select class="in" id="fC">' + fontOpts(f.content) + '</select>' + prev('pvC', f.content, 'שחרית 07:00 · מנחה 13:15<br>שבת שלום ומבורך', 18) +
+    '<div class="hint">גופני Windows מוצגים בלוח רק אם הם מותקנים במחשב.</div>' +
+    '<div style="height:18px"></div><button class="btn" id="fS">שמירה</button>', function () {
+      $('#fH').onchange = function () { $('#pvH').style.fontFamily = fontStack(this.value); };
+      $('#fC').onchange = function () { $('#pvC').style.fontFamily = fontStack(this.value); };
+      $('#fS').onclick = function () { op('fontsSet', { heading: $('#fH').value, content: $('#fC').value }, 'סוג הכתב עודכן בלוח'); };
+    });
+}
+
 /* ============ מסכים מתחלפים (עריכה לגבאי, בלי תמונות) ============ */
 function chkRow(id, title, sub, on) {
   return '<label class="listrow" style="display:flex;align-items:center;gap:10px;cursor:pointer"><span class="nm"><b>' + esc(title) + '</b>' + (sub ? '<small style="white-space:normal">' + esc(sub) + '</small>' : '') + '</span><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px;flex:none"></label>';
@@ -1178,6 +1213,7 @@ function bind() {
   app.querySelectorAll('[data-lesson]').forEach(function (e) { e.onclick = function () { lessonSheet(+e.dataset.lesson); }; });
   var o = $('#bOut'); if (o) o.onclick = function () { api('/api/m/logout', { body: {} }).catch(function () {}); S.token = ''; save(); showLogin(); };
   var dd = $('#bDis'); if (dd) dd.onclick = disconnect;
+  var bf = $('#bFonts'); if (bf) bf.onclick = fontsSheet;
 }
 function disconnect() { clearInterval(start.iv); clearInterval(start.tk); S = {}; save(); try { localStorage.removeItem('luach_snap'); } catch (e) {} snap = null; adminData = null; showSetup(); closeSheet(); }
 
@@ -1310,6 +1346,7 @@ function noticeSheet(id) {
   openSheet('<h2>' + (id ? 'עריכת הודעה' : 'הודעה חדשה') + '</h2>' +
     '<label class="f">כותרת <span style="font-weight:400">· בלי כותרת, לא תוצג כותרת בהודעה</span></label><input class="in" id="fT" value="' + esc(n.title) + '" placeholder="למשל: שיעור מיוחד הערב (אפשר להשאיר ריק)">' +
     slotHtml +
+    (adminData.fonts ? '<label class="f">גופן ההודעה</label><select class="in" id="fFont">' + fontOpts(n.fontKey || 'default') + '</select>' : '') +
     '<label class="f">תוכן ההודעה <span style="font-weight:400">· בלי סימון, העיצוב חל על כל הטקסט</span></label>' +
     '<div class="tb" id="tb">' +
     '<button data-cmd="bold" aria-label="מודגש"><b>B</b></button><button data-cmd="italic" aria-label="נטוי"><i>I</i></button><button data-cmd="underline" aria-label="קו תחתון"><u>U</u></button>' +
@@ -1352,6 +1389,7 @@ function noticeSheet(id) {
       }
       fitEd();
       $('#edZ').onchange = function () { zoom = parseFloat(this.value) || 1; fitEd(); };
+      if ($('#fFont')) { ensureFonts(); $('#fFont').onchange = function () { n.fontFamily = fontStack(this.value); fitEd(); }; }
       sh.querySelectorAll('[data-slot]').forEach(function (b) { b.onclick = function () {
         curSlot = +b.dataset.slot; slotChanged = true;
         sh.querySelectorAll('[data-slot]').forEach(function (x) { x.classList.toggle('on', x === b); }); fitEd();
@@ -1403,6 +1441,7 @@ function noticeSheet(id) {
       $('#fS').onclick = async function () {
         var btn = this, html = ed.innerHTML, plain = (ed.textContent || '').trim();
         var a = { title: $('#fT').value.trim(), html: html, duration: $('#fD').value };
+        if ($('#fFont') && $('#fFont').value !== (n.fontKey || 'default')) a.fontFamily = $('#fFont').value;
         if (!a.title && !plain && !imgSt.data && !(imgSt.existing && !imgSt.remove)) return toast('יש למלא כותרת, תוכן או תמונה', true);
         if (!id || slotChanged) a.slot = curSlot;
         if (id) a.id = id;

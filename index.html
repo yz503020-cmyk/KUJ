@@ -21348,19 +21348,36 @@ function filterImagesByActivePanelForSlot(slot) {
             scrNormalizePanelKind(sc, p);
         }
 
+        // ---- סוג הכתב בלוח (גופן כותרות וגופן תוכן) ----
+        function fontsAdmin() {
+            try {
+                var fam = appSettings.fontFamilySettings || defaultAppSettings.fontFamilySettings || {};
+                var list = Array.prototype.map.call(document.querySelectorAll('#font-family-heading option'), function (o) {
+                    return [o.value, o.textContent.trim(), o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : ''];
+                }).filter(function (x) { return FONT_FAMILY_STACKS[x[0]]; });
+                return { heading: fam.heading || 'default', content: fam.content || 'default', list: list, stacks: FONT_FAMILY_STACKS };
+            } catch (e) { return null; }
+        }
+        // הגדרות הגופנים שארוזים בתוכנה, כדי שהאפליקציה תציג תצוגה מקדימה באותו כתב
+        function fontFaces() {
+            var out = [];
+            try { Array.prototype.forEach.call(document.styleSheets, function (ss) { try { Array.prototype.forEach.call(ss.cssRules || [], function (r) { if (r.type === 5) { var m = /assets\/fonts\/[^)"']+/.exec(r.cssText); if (m) out.push(r.cssText.replace(/url\([^)]*\)/, 'url("/' + m[0] + '")')); } }); } catch (e) {} }); } catch (e) {}
+            return out;
+        }
         // נתונים מלאים לעריכה (למסך הניהול)
         window.__mobileAdminData = function () {
             return JSON.stringify({
                 zmanTypes: zmanTypes,
                 prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p) }; }),
                 lessons: torahLessonsArray.map(function (l, i) { return { i: i, topic: l.topicRabbi || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, day: l.day || '', calc: lessonTime(l) }; }),
-                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
+                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), fontKey: (p.style && p.style.fontFamily) || 'default', showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
                 messages: (messageSettings.messages || []).map(function (m) { return { text: m, locked: m === DEFAULT_WELCOME_MESSAGE }; }),
                 messageInterval: messageSettings.interval || 10,
                 slots: getActiveSlotsForLayout(noticesLayoutNow()).map(function (n) { return { n: n, name: getSlotName(n) }; }),
                 layout: LAYOUT_NUM[noticesLayoutNow()] || 1,
                 slotNames: (typeof NOTICE_SLOT_NAMES !== 'undefined') ? NOTICE_SLOT_NAMES : {},
                 geo: noticeGeo(),
+                fonts: fontsAdmin(),
                 holiday: holidayAdmin(),
                 screens: screensAdmin()
             });
@@ -21397,6 +21414,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 p.duration = Math.min(120, Math.max(3, num(d.duration, 10)));
                 p.showTitle = !!title;                      // בלי כותרת: לא מציגים כותרת כלל
                 p.enabled = d.enabled !== false;
+                if (d.fontFamily && FONT_FAMILY_STACKS[d.fontFamily]) { p.style = p.style || {}; p.style.fontFamily = d.fontFamily; }
                 var slots = getActiveSlotsForLayout(noticesLayoutNow());
                 p.slot = (d.slot !== undefined && slots.indexOf(num(d.slot, 1)) >= 0) ? num(d.slot, 1) : (slots[0] || 1);
                 noticesSettings.panels = noticesSettings.panels || [];
@@ -21412,6 +21430,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 else if (d.text !== undefined) { p.text = str(d.text, 6000); delete p.html; }
                 if (d.duration !== undefined) p.duration = Math.min(120, Math.max(3, num(d.duration, 10)));
                 if (d.enabled !== undefined) p.enabled = !!d.enabled;
+                if (d.fontFamily && FONT_FAMILY_STACKS[d.fontFamily]) { p.style = p.style || {}; p.style.fontFamily = d.fontFamily; }
                 if (d.slot !== undefined) { var sl = getActiveSlotsForLayout(noticesLayoutNow()); if (sl.indexOf(num(d.slot, 1)) >= 0) { var ns = num(d.slot, 1), ch = (p.slot || 1) !== ns; p.slot = ns; if (ch) { try { movePanelImagesToSlot(p.id, ns); saveImagesToStorage(); } catch (e) {} } } }
                 saveNotices();
                 if (typeof d.image === 'string' && d.image.indexOf('data:image/') === 0) addPanelImage(p, d.image, d.imageMode);
@@ -21549,6 +21568,15 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (d.layout !== undefined) c.layout = ['auto', 'm1', 'm4', 'm5', 'm6', 'm12'].indexOf(d.layout) >= 0 ? d.layout : 'auto';
                 yzAfterChange();
             },
+            fontsSet: function (d) {
+                var fam = Object.assign({}, appSettings.fontFamilySettings || defaultAppSettings.fontFamilySettings || {});
+                if (d.heading !== undefined && FONT_FAMILY_STACKS[d.heading]) fam.heading = d.heading;
+                if (d.content !== undefined && FONT_FAMILY_STACKS[d.content]) fam.content = d.content;
+                appSettings.fontFamilySettings = fam;
+                applyFontFamily();
+                saveAppSettingsLS();
+            },
+            fontsInfo: function () { return { faces: fontFaces() }; },
             noticeScheduleSet: function (d) {
                 var p = (noticesSettings.panels || []).find(function (x) { return x.id === d.id; });
                 if (!p) throw new Error('החלונית לא נמצאה');
@@ -21695,6 +21723,12 @@ function filterImagesByActivePanelForSlot(slot) {
                     if (modalOpen) safe(renderTorahLessonsSettings);
                 } else if (/^holiday/.test(name)) {
                     safe(scrSchedule);
+                } else if (name === 'fontsInfo') {
+                    return true;                                   // קריאה בלבד, אין מה לצייר
+                } else if (name === 'fontsSet') {
+                    safe(applyFontFamily);
+                    if (modalOpen) safe(() => { const f = appSettings.fontFamilySettings || {}; document.getElementById('font-family-heading').value = f.heading || 'default'; document.getElementById('font-family-content').value = f.content || 'default'; });
+                    setTimeout(() => { try { window.dispatchEvent(new Event('resize')); startNoticesRotation(); } catch (e) {} }, 300);   // התאמת כותרות לרוחב בגופן החדש
                 } else if (/^(screen|yahrzeit)/.test(name)) {
                     safe(scrSchedule);
                     safe(scrRefreshLive);
