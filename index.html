@@ -3534,6 +3534,22 @@ if (window.__PREVIEW) {
                 <input type="number" id="img-prop-top" style="width: 100px;" oninput="clearPresetSizeActive()">
             </div>
 
+            <div id="img-text-layer-box" style="border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px;">
+                <h4 style="color: #a07833; margin-bottom: 8px;">מיקום התמונה ביחס לכתב</h4>
+                <div class="setting-row" style="align-items: center;">
+                    <span style="width: 120px; font-weight: bold;">התמונה תופיע:</span>
+                    <select id="img-prop-textlayer" aria-label="מיקום התמונה ביחס לכתב" style="padding: 4px; border: 1px solid #ccc; border-radius: 4px;">
+                        <option value="">מעל הכתב</option>
+                        <option value="below">מתחת לכתב (הכתב נראה על התמונה)</option>
+                    </select>
+                </div>
+                <div class="setting-row">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: bold;">
+                        <input type="checkbox" id="img-prop-overtitle"> התמונה תכסה גם את הכותרת של ההודעה
+                    </label>
+                </div>
+            </div>
+
             <div style="border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px;">
                 <h4 style="color: #a07833; margin-bottom: 8px;">סיבוב תמונה</h4>
                 <div class="setting-row" style="align-items: center;">
@@ -8635,6 +8651,7 @@ if (window.__PREVIEW) {
                         slideshowInterval: parseInt(wrapper.dataset.slideshowInterval) || 5,
                         sizePreset: wrapper.dataset.sizePreset || '',
                         textLayer: wrapper.dataset.textLayer || '',
+                        overTitle: wrapper.dataset.overTitle === '1',
                         left: wrapper.style.left,
                         top: wrapper.style.top,
                         width: wrapper.style.width,
@@ -8920,6 +8937,7 @@ if (window.__PREVIEW) {
                 }
                 if (savedConfig.sizePreset) wrapper.dataset.sizePreset = savedConfig.sizePreset;
                 if (savedConfig.textLayer === 'below') { wrapper.dataset.textLayer = 'below'; wrapper.classList.add('under-text'); }
+                if (savedConfig.overTitle) wrapper.dataset.overTitle = '1';
 
                 const imagesArr = savedConfig.images && savedConfig.images.length ? savedConfig.images : [imageSrc];
                 wrapper.dataset.images = JSON.stringify(imagesArr);
@@ -9049,6 +9067,7 @@ if (window.__PREVIEW) {
             Object.assign(wrapper.style, IMAGE_SIZE_PRESETS[preset]);
             wrapper.dataset.sizePreset = preset;
             delete wrapper.dataset.autoSizePending;
+            if (wrapper.dataset.overTitle === '1') applyOverTitle(wrapper);
             return true;
         }
 
@@ -9123,6 +9142,13 @@ if (window.__PREVIEW) {
 
             const preset = wrapper.dataset.sizePreset || '';
             setActivePresetButton(preset);
+            {   // מיקום ביחס לכתב ולכותרת - רק לתמונה של הודעה
+                const isNotice = !!(wrapper.parentElement && wrapper.parentElement.closest && wrapper.parentElement.closest('.notice-slot'));
+                const tbox = document.getElementById('img-text-layer-box');
+                if (tbox) tbox.style.display = isNotice ? '' : 'none';
+                const sel = document.getElementById('img-prop-textlayer'); if (sel) sel.value = wrapper.dataset.textLayer === 'below' ? 'below' : '';
+                const ot = document.getElementById('img-prop-overtitle'); if (ot) ot.checked = wrapper.dataset.overTitle === '1';
+            }
 
             const wrappers = getAllImageWrappers();
             wrappers.sort((a, b) => (parseInt(a.style.zIndex) || 0) - (parseInt(b.style.zIndex) || 0));
@@ -9269,6 +9295,16 @@ if (window.__PREVIEW) {
             }
             activeImageWrapper.dataset.rotation = rot;
             activeImageWrapper.style.transform = rot ? `rotate(${rot}deg)` : 'none';
+            {
+                const tbox = document.getElementById('img-text-layer-box');
+                if (tbox && tbox.style.display !== 'none') {
+                    setWrapperTextLayer(activeImageWrapper, document.getElementById('img-prop-textlayer').value);
+                    const on = document.getElementById('img-prop-overtitle').checked;
+                    if (on && !IMAGE_SIZE_PRESETS[activeImageWrapper.dataset.sizePreset]) applySizePreset(activeImageWrapper, 'full');
+                    setWrapperOverTitle(activeImageWrapper, on);
+                    try { captureWrapperPct(activeImageWrapper); } catch (e) {}
+                }
+            }
 
             const wrappers = getAllImageWrappers();
             wrappers.sort((a, b) => (parseInt(a.style.zIndex) || 0) - (parseInt(b.style.zIndex) || 0));
@@ -11524,6 +11560,7 @@ if (window.__PREVIEW) {
                         <option value="" ${w.dataset.textLayer !== 'below' ? 'selected' : ''}>מעל הכתב</option>
                         <option value="below" ${w.dataset.textLayer === 'below' ? 'selected' : ''}>מתחת לכתב</option>
                     </select>
+                    <label title="התמונה תכסה גם את אזור הכותרת של ההודעה" style="display:flex; align-items:center; gap:4px; white-space:nowrap; font-size:0.85em;"><input type="checkbox" ${w.dataset.overTitle === '1' ? 'checked' : ''} onchange="npSetOverTitle(${idx}, this.checked)">גם מעל הכותרת</label>
                     <div style="display:flex; gap:2px;">
                         <button type="button" title="סובב" onclick="npRotate(${idx}, -15)" style="background:#fff; border:1px solid #ccc; padding:4px 6px; border-radius:4px; font-size:0.8em; cursor:pointer;">↺</button>
                         <button type="button" title="סובב" onclick="npRotate(${idx}, 15)" style="background:#fff; border:1px solid #ccc; padding:4px 6px; border-radius:4px; font-size:0.8em; cursor:pointer;">↻</button>
@@ -11720,9 +11757,60 @@ if (window.__PREVIEW) {
             saveImagesToStorage();
             updateLiveNoticePreview();
         }
+        /* "התמונה תכסה גם את הכותרת": תמונה בגודל מוכן (מלא / חצי) נמתחת למעלה עד ראש הכותרת של ההודעה */
+        function noticeTitleOffset(w) {
+            const zone = w && w.parentElement, card = zone && zone.closest && zone.closest('.notice-slot');
+            if (!card) return 0;
+            const h2 = card.querySelector(':scope > h2');
+            if (!h2 || h2.offsetParent === null) return 0;
+            return Math.max(0, Math.round(zone.offsetTop - h2.offsetTop));
+        }
+        function applyOverTitle(w) {
+            const preset = IMAGE_SIZE_PRESETS[w.dataset.sizePreset];
+            if (!preset) return;
+            if (w.dataset.overTitle !== '1') {
+                if (w.dataset.otApplied) { w.style.top = preset.top; w.style.height = preset.height; delete w.dataset.otApplied; }
+                return;
+            }
+            const dy = noticeTitleOffset(w);
+            w.style.top = dy ? `calc(${preset.top} - ${dy}px)` : preset.top;
+            w.style.height = dy ? `calc(${preset.height} + ${dy}px)` : preset.height;
+            w.dataset.otApplied = '1';
+        }
+        function setWrapperOverTitle(w, on) {
+            if (on) w.dataset.overTitle = '1'; else delete w.dataset.overTitle;
+            applyOverTitle(w);
+        }
+        // תמונה בהודעה (במידות חופשיות) שבורחת מחוץ לחלונית - מוקטנת או מוזזת כדי שתישאר בתוך המסגרת
+        function keepWrapperInZone(w) {
+            if (!w || w.style.display === 'none' || !w.classList.contains('locked') || IMAGE_SIZE_PRESETS[w.dataset.sizePreset]) return;
+            const zone = w.parentElement;
+            if (!zone || !zone.classList.contains('drop-zone') || !zone.closest('.notice-slot')) return;
+            const W = zone.clientWidth, H = zone.clientHeight;
+            if (!W || !H || !w.offsetWidth || !w.offsetHeight) return;
+            const b = getWrapperPxBox(w);
+            if (b.top >= -1 && b.left >= -1 && b.top + b.height <= H + 1 && b.left + b.width <= W + 1) return;
+            const k = Math.min(1, W / b.width, H / b.height);
+            const nw = Math.round(b.width * k), nh = Math.round(b.height * k);
+            const nl = Math.min(Math.max(0, b.left), W - nw), nt = Math.min(Math.max(0, b.top), H - nh);
+            w.style.width = nw + 'px'; w.style.height = nh + 'px'; w.style.left = nl + 'px'; w.style.top = nt + 'px';
+            try { captureWrapperPct(w); } catch (e) {}
+            clearTimeout(keepWrapperInZone.t);
+            keepWrapperInZone.t = setTimeout(() => { try { saveImagesToStorage(); } catch (e) {} }, 1500);
+        }
         function setWrapperTextLayer(w, layer) {
             if (layer === 'below') { w.dataset.textLayer = 'below'; w.classList.add('under-text'); }
             else { delete w.dataset.textLayer; w.classList.remove('under-text'); }
+        }
+        function npSetOverTitle(idx, on) {
+            const w = npActiveWrappers()[idx];
+            if (!w) return;
+            if (on && !IMAGE_SIZE_PRESETS[w.dataset.sizePreset]) applySizePreset(w, 'full');   // מתאים לתמונה בגודל מוכן
+            setWrapperOverTitle(w, on);
+            try { captureWrapperPct(w); } catch (e) {}
+            saveImagesToStorage();
+            updateLiveNoticePreview();
+            renderActivePanelImagesList();
         }
         function npSetTextLayer(idx, layer) {
             const w = npActiveWrappers()[idx];
@@ -11755,6 +11843,8 @@ function filterImagesByActivePanelForSlot(slot) {
                 const pId = wrapper.dataset.panelId;
                 if (!pId || pId === 'global' || pId === currentPId) {
                     wrapper.style.display = 'block';
+                    if (wrapper.dataset.overTitle === '1') applyOverTitle(wrapper);
+                    keepWrapperInZone(wrapper);
                 } else {
                     wrapper.style.display = 'none';
                 }
@@ -21197,7 +21287,7 @@ function filterImagesByActivePanelForSlot(slot) {
         var LAYOUT_NUM = { '100': 1, '50-50': 2, '50-25-25': 3, '25-25-25-25': 4, '20-20-60': 5 };
         function imgInfo(pid) {
             var w = document.querySelector('.image-wrapper[data-panel-id="' + pid + '"]');
-            return w ? { preset: w.dataset.sizePreset || 'custom', layer: w.dataset.textLayer === 'below' ? 'below' : 'above' } : null;
+            return w ? { preset: w.dataset.sizePreset || 'custom', layer: w.dataset.textLayer === 'below' ? 'below' : 'above', overTitle: w.dataset.overTitle === '1' } : null;
         }
         function fontPxOf(p) {
             var fs = (p.style && p.style.fontSize) || '';
@@ -21606,6 +21696,7 @@ function filterImagesByActivePanelForSlot(slot) {
                     if (!ex) throw new Error('אין תמונה בהודעה');
                     applySizePreset(ex, preset);
                     if (d.layer !== undefined) document.querySelectorAll(sel).forEach(function (w) { setWrapperTextLayer(w, d.layer); });
+                    if (d.overTitle !== undefined) document.querySelectorAll(sel).forEach(function (w) { setWrapperOverTitle(w, !!d.overTitle); try { captureWrapperPct(w); } catch (e) {} });
                     await saveImagesToStorage();
                     return {};
                 }
@@ -21614,7 +21705,7 @@ function filterImagesByActivePanelForSlot(slot) {
                     if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(img)) throw new Error('קובץ התמונה אינו תקין');
                     if (img.length > 14e6) throw new Error('קובץ התמונה גדול מדי');
                     var w = createImageCard(img, { panelId: p.id, left: '0%', top: '0%', width: '100%', height: '100%', zIndex: '20', rotation: '0', isLocked: true, sizePreset: preset, images: [img], slideshowInterval: 5 }, zone);
-                    if (w) { applySizePreset(w, preset); setWrapperTextLayer(w, d.layer); }
+                    if (w) { applySizePreset(w, preset); setWrapperTextLayer(w, d.layer); if (d.overTitle) setWrapperOverTitle(w, true); }
                 }
                 await saveImagesToStorage();
                 return {};

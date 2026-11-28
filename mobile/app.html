@@ -1344,7 +1344,7 @@ function noticeSheet(id) {
   var names = (adminData.slotNames || {})[LAYKEYS[layoutN - 1]] || { 1: 'חלונית מלאה' };
   var slotIds = Object.keys(names).map(Number);
   var curSlot = slotIds.indexOf(n.slot || 1) >= 0 ? (n.slot || 1) : slotIds[0], slotChanged = false, zoom = 1;
-  imgSt = { data: null, preset: (n.img && /^(full|half-right|half-left)$/.test(n.img.preset)) ? n.img.preset : 'full', layer: (n.img && n.img.layer === 'below') ? 'below' : 'above', remove: false, existing: !!n.img, touched: false };
+  imgSt = { data: null, preset: (n.img && /^(full|half-right|half-left)$/.test(n.img.preset)) ? n.img.preset : 'full', layer: (n.img && n.img.layer === 'below') ? 'below' : 'above', overTitle: !!(n.img && n.img.overTitle), remove: false, existing: !!n.img, touched: false };
   var slotHtml = slotIds.length > 1
     ? '<label class="f">מיקום ההודעה בלוח</label><div class="slotgrid" id="slotG" style="grid-template-areas:' + LAYAREAS[layoutN] + '">' +
       slotIds.map(function (s) { return '<button data-slot="' + s + '" style="grid-area:s' + s + '" class="' + (s === curSlot ? 'on' : '') + '">' + esc(names[s]) + '</button>'; }).join('') + '</div>' : '';
@@ -1372,7 +1372,8 @@ function noticeSheet(id) {
     '<input type="file" id="imFile" accept="image/*" style="display:none">' +
     '<div id="imPre" style="display:none;margin-top:10px"><img id="imThumb" alt="" style="max-width:100%;max-height:120px;border-radius:10px;display:block;margin:0 auto"></div>' +
     '<label class="f">גודל התמונה בחלונית</label><div class="seg" id="imSeg"><button data-p="full">מלא</button><button data-p="half-right">חצי ימין</button><button data-p="half-left">חצי שמאל</button></div>' +
-    '<div id="imLayW"><label class="f">מיקום התמונה ביחס לכתב</label><div class="seg" id="imLay"><button data-l="above">מעל הכתב</button><button data-l="below">מתחת לכתב</button></div></div>' +
+    '<div id="imLayW"><label class="f">מיקום התמונה ביחס לכתב</label><div class="seg" id="imLay"><button data-l="above">מעל הכתב</button><button data-l="below">מתחת לכתב</button></div>' +
+    '<label class="listrow" style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:8px"><span class="nm"><b>התמונה תכסה גם את הכותרת</b><small style="white-space:normal">התמונה תימתח למעלה עד ראש הכותרת של ההודעה</small></span><input type="checkbox" id="imOT" style="width:22px;height:22px;flex:none"></label></div>' +
     '<div class="hint">אפשר גם תמונה מונפשת (GIF). בתמונה עם רקע שקוף, הכתב של ההודעה נראה דרך החלקים השקופים. התמונה נשלחת ללוח בלבד ואינה נשמרת באפליקציה.</div></div>' +
     '<div style="height:18px"></div><button class="btn" id="fS">' + (id ? 'שמירה' : 'פרסום בלוח') + '</button>' +
     (id ? '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת ההודעה</button>' : ''), function (sh) {
@@ -1432,6 +1433,7 @@ function noticeSheet(id) {
         sh.querySelectorAll('#imSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === imgSt.preset); });
         $('#imLayW').style.display = has ? '' : 'none';
         sh.querySelectorAll('#imLay button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === imgSt.layer); });
+        $('#imOT').checked = !!imgSt.overTitle;
       }
       $('#imPick').onclick = function () { $('#imFile').value = ''; $('#imFile').click(); };
       $('#imFile').onchange = async function () {
@@ -1442,6 +1444,7 @@ function noticeSheet(id) {
       $('#imDel').onclick = function () { imgSt.data = null; imgSt.remove = true; $('#imThumb').removeAttribute('src'); imRefresh(); };
       sh.querySelectorAll('#imSeg button').forEach(function (b) { b.onclick = function () { imgSt.preset = b.dataset.p; imgSt.touched = true; imRefresh(); }; });
       sh.querySelectorAll('#imLay button').forEach(function (b) { b.onclick = function () { imgSt.layer = b.dataset.l; imgSt.touched = true; imRefresh(); }; });
+      $('#imOT').onchange = function () { imgSt.overTitle = this.checked; imgSt.touched = true; };
       imRefresh();
       $('#fS').onclick = async function () {
         var btn = this, html = ed.innerHTML, plain = (ed.textContent || '').trim();
@@ -1455,7 +1458,7 @@ function noticeSheet(id) {
           var r = await api('/api/m/admin/op', { body: { name: id ? 'noticeUpdate' : 'noticeAdd', args: a } });
           var pid = id || r.id;
           if (imgSt.data || imgSt.remove || (imgSt.existing && imgSt.touched)) {
-            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'noticeImageSet', args: { id: pid, image: imgSt.data || undefined, remove: !imgSt.data && imgSt.remove, preset: imgSt.preset, layer: imgSt.layer } } });
+            await api('/api/m/admin/op', { timeout: 90000, body: { name: 'noticeImageSet', args: { id: pid, image: imgSt.data || undefined, remove: !imgSt.data && imgSt.remove, preset: imgSt.preset, layer: imgSt.layer, overTitle: !!imgSt.overTitle } } });
           }
           imgSt = null; toast(id ? 'ההודעה עודכנה' : 'ההודעה פורסמה בלוח'); closeSheet();
           adminData = await api('/api/m/admin/data'); await refresh(true); render(true);
