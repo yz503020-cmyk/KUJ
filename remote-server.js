@@ -310,10 +310,15 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     } catch (e) { /* נשתמש בקודם */ }
     return snapCache;
   }
+  // מספר גרסה של האפליקציה (טביעה של הקובץ). נשלח לטלפון, ואפליקציה פתוחה מגרסה אחרת טוענת את עצמה מחדש
+  let appVer = '';
+  try { appVer = crypto.createHash('sha1').update(fs.readFileSync(path.join(MOBILE_DIR, 'app.html'))).digest('hex').slice(0, 12); } catch (e) {}
+  const verHdr = () => (appVer ? { 'X-App-Ver': appVer, 'Access-Control-Expose-Headers': 'X-App-Ver' } : {});
   function serveMobileFile(req, res, p) {
     const f = MOBILE_FILES[p]; if (!f) return false;
     fs.readFile(path.join(MOBILE_DIR, f[0]), (err, data) => {
       if (err) return send(res, 404, 'Not found');
+      if (f[0] === 'app.html' && appVer) data = Buffer.from(data.toString('utf8').replace("var APP_VER = '__APP_VER__';", "var APP_VER = '" + appVer + "';"), 'utf8');
       if (/javascript|html|json/.test(f[1])) return sendZ(req, res, 200, data, { 'Content-Type': f[1], 'Cache-Control': 'no-cache' });
       send(res, 200, data, { 'Content-Type': f[1], 'Cache-Control': 'no-cache' });
     });
@@ -327,7 +332,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       const s = await getSnapshot();
       if (!s) return sendJson(res, 503, { message: 'הלוח לא זמין כרגע' });
       const sOut = (cfg.shulName && typeof s === 'string' && s.charAt(0) === '{') ? '{"shul":' + JSON.stringify(cfg.shulName) + ',' + s.slice(1) : s;
-      return sendZ(req, res, 200, sOut, cors({ 'Content-Type': 'application/json; charset=utf-8' }));   // דחוס (gzip) כשהדפדפן תומך; התוכן זהה
+      return sendZ(req, res, 200, sOut, cors(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, verHdr())));   // דחוס (gzip) כשהדפדפן תומך; התוכן זהה
     }
     if (p === '/api/m/login' && req.method === 'POST') {
       if (!cfg.adminEnabled) return sendJson(res, 403, { message: 'הניהול מרחוק כבוי' });
@@ -357,7 +362,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       }
       if (p === '/api/m/admin/data') {
         let d; try { d = await execJs(w, 'window.__mobileAdminData()', 15000); } catch (e) { return sendJson(res, 503, { message: 'הלוח לא מגיב כרגע, נסו שוב בעוד רגע' }); }
-        return sendZ(req, res, 200, d, cors({ 'Content-Type': 'application/json; charset=utf-8' }));
+        return sendZ(req, res, 200, d, cors(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, verHdr())));
       }
       if (p === '/api/m/admin/op' && req.method === 'POST') {
         let body = {}; try { body = JSON.parse(await readBody(req, 30 * 1024 * 1024)); } catch (e) { return sendJson(res, 400, { message: 'בקשה לא תקינה' }); }

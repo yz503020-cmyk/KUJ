@@ -289,6 +289,24 @@ function normServer(v) {
   } catch (e) { return null; }
 }
 
+/* ===== עדכון אוטומטי: כשהתוכנה במחשב מתעדכנת, האפליקציה הפתוחה טוענת את עצמה מחדש ===== */
+var APP_VER = '__APP_VER__';            // השרת ממלא כאן את מספר הגרסה בזמן ההגשה
+var verReloadTimer = null;
+function checkAppVer(sv) {
+  if (!sv || APP_VER.indexOf('__') === 0 || sv === APP_VER) return;
+  if (!/^https?:$/.test(location.protocol) || location.pathname.indexOf('/app') !== 0) return;
+  var tried = ''; try { tried = sessionStorage.getItem('luach_ver_reload') || ''; } catch (e) {}
+  if (tried === sv) return;               // כבר ניסינו לעבור לגרסה הזו בחלון הזה - לא נכנסים ללולאה
+  if (verReloadTimer) return;
+  (function attempt() {
+    var sh = $('#sheet');
+    if (sh && sh.classList.contains('on')) { verReloadTimer = setTimeout(attempt, 4000); return; }   // לא באמצע עריכה
+    try { sessionStorage.setItem('luach_ver_reload', sv); } catch (e) {}
+    toast('האפליקציה מתעדכנת לגרסה החדשה...');
+    var go = function () { location.reload(); };
+    try { if (window.caches) caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }).then(go, go); else go(); } catch (e) { go(); }
+  })();
+}
 async function api(path, opt) {
   opt = opt || {};
   var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, opt.timeout || 10000);
@@ -296,6 +314,7 @@ async function api(path, opt) {
   if (S.token) h.Authorization = 'Bearer ' + S.token;
   try {
     var r = await fetch((opt.server || S.server) + path, { method: opt.body ? 'POST' : 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: ctl.signal, cache: 'no-store' });
+    try { checkAppVer(r.headers.get('X-App-Ver')); } catch (e) {}
     var j = await r.json().catch(function () { return {}; });
     if (r.status === 401 && S.token && path.indexOf('/login') < 0) { S.token = ''; save(); online = true; if (mode === 'admin') showLogin('פג תוקף ההתחברות, יש להתחבר שוב'); throw new Error('unauth'); }
     if (!r.ok) { var er = new Error(j.message || 'שגיאה'); er.status = r.status; throw er; }

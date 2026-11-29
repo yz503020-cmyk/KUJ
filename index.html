@@ -8549,6 +8549,9 @@ if (window.__PREVIEW) {
         function pctModeOf(z) { return (z.id === 'logo-zone' || z.id === 'screen-zone') ? 'vp' : 'zone'; }
         function zoneOrigin(z) { const r = z.getBoundingClientRect(); return { x: r.left + z.clientLeft - z.scrollLeft, y: r.top + z.clientTop - z.scrollTop }; }
         function captureWrapperPct(w) {
+            // תמונה בגודל מוכן (מלא / חצי) כבר מוגדרת באחוזים מהחלונית, ולכן לא שומרים לה מידות בפיקסלים.
+            // אחרת, אם החלונית משנה גובה ברגע השמירה, נשמר יחס שגוי והתמונה בורחת מהמסגרת.
+            if (IMAGE_SIZE_PRESETS[w.dataset.sizePreset]) { delete w.dataset.pct; return null; }
             const z = wrapperZoneOf(w);
             if (!z || !z.clientWidth || !z.clientHeight || !w.offsetWidth || !w.offsetHeight) return null;
             let l, t;
@@ -8568,6 +8571,7 @@ if (window.__PREVIEW) {
         }
         function wrapperPctObj(w) { try { return w.dataset.pct ? JSON.parse(w.dataset.pct) : null; } catch (e) { return null; } }
         function applyWrapperPct(w) {
+            if (IMAGE_SIZE_PRESETS[w.dataset.sizePreset]) { delete w.dataset.pct; applySizePreset(w, w.dataset.sizePreset); return; }
             const z = wrapperZoneOf(w), p = wrapperPctObj(w);
             if (!z || !p || !z.clientWidth || !z.clientHeight || !(p.w > 0) || !(p.h > 0)) return;
             const mode = pctModeOf(z);
@@ -8594,7 +8598,10 @@ if (window.__PREVIEW) {
             clearTimeout(pctReapplyTimer);
             pctReapplyTimer = setTimeout(() => {
                 if (imgPtrDown) { reapplyAllPct(); return; }              // לא מזיזים תוך כדי גרירה או שינוי גודל
-                document.querySelectorAll('.image-wrapper').forEach(w => { if (w.dataset.pct) applyWrapperPct(w); else captureWrapperPct(w); });
+                document.querySelectorAll('.image-wrapper').forEach(w => {
+                    if (IMAGE_SIZE_PRESETS[w.dataset.sizePreset]) { delete w.dataset.pct; applySizePreset(w, w.dataset.sizePreset); return; }
+                    if (w.dataset.pct) applyWrapperPct(w); else captureWrapperPct(w);
+                });
             }, 80);
         }
         window.addEventListener('resize', reapplyAllPct);
@@ -8710,6 +8717,7 @@ if (window.__PREVIEW) {
                 imagesData.forEach(data => {
                     const targetZone = document.getElementById(data.zoneId) || document.getElementById('drop-zone');
                     const wrapper = createImageCard(data.src, data, targetZone);
+                    if (wrapper && IMAGE_SIZE_PRESETS[wrapper.dataset.sizePreset]) { delete wrapper.dataset.pct; applySizePreset(wrapper, wrapper.dataset.sizePreset); }
                     if (data.role === 'logo' && wrapper) {
                         wrapper.id = 'synagogue-logo-wrapper';
                         wrapper.dataset.role = 'logo';
@@ -21700,12 +21708,16 @@ function filterImagesByActivePanelForSlot(slot) {
                     await saveImagesToStorage();
                     return {};
                 }
+                // החלפת תמונה: אם הבקשה לא אומרת אחרת, התמונה החדשה נשארת באותו מיקום ביחס לכתב ולכותרת כמו הקודמת
+                var prevW = document.querySelector(sel);
+                var keepLayer = d.layer !== undefined ? d.layer : (prevW && prevW.dataset.textLayer === 'below' ? 'below' : 'above');
+                var keepOT = d.overTitle !== undefined ? !!d.overTitle : !!(prevW && prevW.dataset.overTitle === '1');
                 document.querySelectorAll(sel).forEach(function (w) { if (w._slideshowTimer) clearInterval(w._slideshowTimer); w.remove(); });
                 if (img) {
                     if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(img)) throw new Error('קובץ התמונה אינו תקין');
                     if (img.length > 14e6) throw new Error('קובץ התמונה גדול מדי');
                     var w = createImageCard(img, { panelId: p.id, left: '0%', top: '0%', width: '100%', height: '100%', zIndex: '20', rotation: '0', isLocked: true, sizePreset: preset, images: [img], slideshowInterval: 5 }, zone);
-                    if (w) { applySizePreset(w, preset); setWrapperTextLayer(w, d.layer); if (d.overTitle) setWrapperOverTitle(w, true); }
+                    if (w) { applySizePreset(w, preset); setWrapperTextLayer(w, keepLayer); if (keepOT) setWrapperOverTitle(w, true); }
                 }
                 await saveImagesToStorage();
                 return {};
