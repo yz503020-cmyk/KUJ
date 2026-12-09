@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ymCall: (req) => ipcRenderer.invoke('ym-call', req),
   ymUploadText: (req) => ipcRenderer.invoke('ym-upload-text', req),
   remoteGet: () => ipcRenderer.invoke('remote-get'),
+  remoteEnsure: () => ipcRenderer.invoke('remote-ensure'),
   remoteSet: (data) => ipcRenderer.invoke('remote-set', data),
   remoteRevealPassword: () => ipcRenderer.invoke('remote-reveal-password'),
   remoteQr: (text) => ipcRenderer.invoke('remote-qr', String(text || '')),

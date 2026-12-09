@@ -296,12 +296,12 @@ function checkAppVer(sv) {
   if (!sv || APP_VER.indexOf('__') === 0 || sv === APP_VER) return;
   if (!/^https?:$/.test(location.protocol) || location.pathname.indexOf('/app') !== 0) return;
   var tried = ''; try { tried = sessionStorage.getItem('luach_ver_reload') || ''; } catch (e) {}
-  if (tried === sv) return;               // כבר ניסינו לעבור לגרסה הזו בחלון הזה - לא נכנסים ללולאה
+  if (tried.split('|')[0] === sv && Date.now() - (+tried.split('|')[1] || 0) < 120000) return;   // ניסינו הרגע - לא נכנסים ללולאה (אחרי שתי דקות מנסים שוב)
   if (verReloadTimer) return;
   (function attempt() {
     var sh = $('#sheet');
     if (sh && sh.classList.contains('on')) { verReloadTimer = setTimeout(attempt, 4000); return; }   // לא באמצע עריכה
-    try { sessionStorage.setItem('luach_ver_reload', sv); } catch (e) {}
+    try { sessionStorage.setItem('luach_ver_reload', sv + '|' + Date.now()); } catch (e) {}
     toast('האפליקציה מתעדכנת לגרסה החדשה...');
     var go = function () { location.reload(); };
     try { if (window.caches) caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }).then(go, go); else go(); } catch (e) { go(); }
@@ -1356,7 +1356,7 @@ function prepImage(file) {
   });
 }
 function noticeSheet(id) {
-  var n = id ? adminData.notices.find(function (x) { return x.id === id; }) : { title: '', text: '', html: '', duration: 10, slot: 1, color: '', align: 'center', fontPx: 24, fontFamily: '', showTitle: true, img: null };
+  var n = id ? adminData.notices.find(function (x) { return x.id === id; }) : { title: '', text: '', html: '', duration: 10, slot: 1, color: '', align: 'center', fontPx: 24, fontFamily: '', showTitle: true, showFrame: true, showBackground: true, bgColor: '', img: null };
   var init = n.html || esc(n.text).replace(/\n/g, '<br>');
   var geo = adminData.geo || { W: 900, H: 560, chromeW: 44, chromeH: 24, titleH: 56, padX: 14, padY: 10 };
   var layoutN = adminData.layout || 1;
@@ -1368,7 +1368,13 @@ function noticeSheet(id) {
     ? '<label class="f">מיקום ההודעה בלוח</label><div class="slotgrid" id="slotG" style="grid-template-areas:' + LAYAREAS[layoutN] + '">' +
       slotIds.map(function (s) { return '<button data-slot="' + s + '" style="grid-area:s' + s + '" class="' + (s === curSlot ? 'on' : '') + '">' + esc(names[s]) + '</button>'; }).join('') + '</div>' : '';
   openSheet('<h2>' + (id ? 'עריכת הודעה' : 'הודעה חדשה') + '</h2>' +
-    '<label class="f">כותרת <span style="font-weight:400">· בלי כותרת, לא תוצג כותרת בהודעה</span></label><input class="in" id="fT" value="' + esc(n.title) + '" placeholder="למשל: שיעור מיוחד הערב (אפשר להשאיר ריק)">' +
+    '<label class="f">כותרת <span style="font-weight:400">· בלי כותרת, לא תוצג כותרת בהודעה</span></label><div style="display:flex;gap:8px;align-items:center"><input class="in" id="fT" style="flex:1;min-width:0" value="' + esc(n.title) + '" placeholder="למשל: שיעור מיוחד הערב (אפשר להשאיר ריק)"><button type="button" class="pbtn" id="nSetBtn" aria-label="הגדרות ההודעה" title="הגדרות ההודעה: כותרת, מסגרת ורקע" style="width:46px;height:46px;flex:none">' + ico('set') + '</button></div>' +
+    '<div id="nSet" class="card" style="display:none;margin:8px 0 0;padding:10px 12px">' +
+    chkRow('nsT', 'הצג כותרת', 'כשכבוי, ההודעה מוצגת בלי כותרת', n.title ? n.showTitle !== false : true) +
+    chkRow('nsF', 'הצג מסגרת', '', n.showFrame !== false) +
+    '<div id="nsBgW"><label class="f">רקע ההודעה</label>' + selHtml('nsBg', [['default', 'ברירת מחדל'], ['transparent', 'שקוף'], ['color', 'צבע מותאם']], n.showBackground === false ? 'transparent' : (n.bgColor ? 'color' : 'default')) +
+    '<div id="nsCW" style="display:none;margin-top:8px"><input type="color" id="nsC" value="' + esc(n.bgColor || '#fdfbf7') + '" style="width:100%;height:44px;border:0;background:none"></div>' +
+    '<div class="hint" id="nsBgH">הרקע מוצג כשאין תמונה בהודעה. עם תמונה, התמונה מכסה אותו.</div></div></div>' +
     slotHtml +
     (fontMeta && fontMeta.list.length ? '<label class="f">גופן ההודעה</label><select class="in" id="fFont">' + fontOpts(n.fontKey || 'default') + '</select>' : '') +
     '<label class="f">תוכן ההודעה <span style="font-weight:400">· בלי סימון, העיצוב חל על כל הטקסט</span></label>' +
@@ -1394,10 +1400,15 @@ function noticeSheet(id) {
     '<div id="imLayW"><label class="f">מיקום התמונה ביחס לכתב</label><div class="seg" id="imLay"><button data-l="above">מעל הכתב</button><button data-l="below">מתחת לכתב</button></div>' +
     '<label class="listrow" style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:8px"><span class="nm"><b>התמונה תכסה גם את הכותרת</b><small style="white-space:normal">התמונה תימתח למעלה עד ראש הכותרת של ההודעה</small></span><input type="checkbox" id="imOT" style="width:22px;height:22px;flex:none"></label></div>' +
     '<div class="hint">אפשר גם תמונה מונפשת (GIF). בתמונה עם רקע שקוף, הכתב של ההודעה נראה דרך החלקים השקופים. התמונה נשלחת ללוח בלבד ואינה נשמרת באפליקציה.</div></div>' +
+    (id ? '<div style="height:12px"></div><button class="btn sec2" id="fSch">' + ico('clock') + ' ניהול זמנים: מתי ההודעה תוצג</button>' : '') +
     '<div style="height:18px"></div><button class="btn" id="fS">' + (id ? 'שמירה' : 'פרסום בלוח') + '</button>' +
     (id ? '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקת ההודעה</button>' : ''), function (sh) {
       edSel = null; var ed = $('#ed');
       try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
+      $('#nSetBtn').onclick = function () { var b = $('#nSet'); b.style.display = b.style.display === 'none' ? '' : 'none'; };
+      function nsBgUi() { $('#nsCW').style.display = $('#nsBg').value === 'color' ? '' : 'none'; }
+      $('#nsBg').onchange = nsBgUi; nsBgUi();
+      if ($('#fSch')) $('#fSch').onclick = function () { closeSheet(); schedSheet(id); };
       function fitEd() {
         var d = slotDims(layoutN, curSlot, geo), wrap = $('#edW');
         var zoneW = Math.max(80, d[0] - geo.chromeW), zoneH = Math.max(40, d[1] - geo.chromeH - (n.showTitle === false ? 0 : geo.titleH));
@@ -1450,7 +1461,7 @@ function noticeSheet(id) {
         $('#imSeg').previousElementSibling.style.display = has ? '' : 'none';
         $('#imPick').lastChild.textContent = has ? ' החלפת תמונה' : ' בחירת תמונה';
         sh.querySelectorAll('#imSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === imgSt.preset); });
-        $('#imLayW').style.display = has ? '' : 'none';
+        $('#nsBgW').style.opacity = has ? '.45' : '';
         sh.querySelectorAll('#imLay button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === imgSt.layer); });
         $('#imOT').checked = !!imgSt.overTitle;
       }
@@ -1468,6 +1479,12 @@ function noticeSheet(id) {
       $('#fS').onclick = async function () {
         var btn = this, html = ed.innerHTML, plain = (ed.textContent || '').trim();
         var a = { title: $('#fT').value.trim(), html: html, duration: $('#fD').value };
+        a.showTitle = $('#nsT').checked && !!a.title; a.showFrame = $('#nsF').checked;
+        var hasImg = !!imgSt.data || (imgSt.existing && !imgSt.remove);
+        if (!hasImg) {
+          var bm = $('#nsBg').value;
+          a.showBackground = bm !== 'transparent'; a.bgColor = bm === 'color' ? $('#nsC').value : '';
+        }
         if ($('#fFont') && $('#fFont').value !== (n.fontKey || 'default')) a.fontFamily = $('#fFont').value;
         if (!a.title && !plain && !imgSt.data && !(imgSt.existing && !imgSt.remove)) return toast('יש למלא כותרת, תוכן או תמונה', true);
         if (!id || slotChanged) a.slot = curSlot;

@@ -292,7 +292,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     'screenMainSet', 'screenAdd', 'screenUpdate', 'screenDelete', 'screenPanelAdd', 'screenPanelUpdate', 'screenPanelDelete', 'screenPanelImageAdd', 'screenPanelImageSet',
     'yahrzeitAdd', 'yahrzeitBulkAdd', 'yahrzeitDelete', 'yahrzeitOptions']);
   function cors(h) { return Object.assign({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Private-Network': 'true' }, h || {}); }
-  function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj), cors({ 'Content-Type': 'application/json; charset=utf-8' })); }
+  function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj), cors(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, verHdr()))); }
   function mAuthed(req) {
     const h = req.headers.authorization || '';
     const t = h.startsWith('Bearer ') ? h.slice(7) : '';
@@ -301,13 +301,26 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     if (!exp || exp < Date.now()) { if (msessions.delete(k)) msSave(); return false; }
     return true;
   }
+  // מחכה שהדף של הלוח ייטען (למשל מיד אחרי הפעלת המחשב), כדי שהאפליקציה לא תקבל "הלוח לא זמין"
+  function waitLoaded(w, ms) {
+    return new Promise(resolve => {
+      try { if (!w.webContents.isLoading()) return resolve(); } catch (e) { return resolve(); }
+      const t = setTimeout(done, ms || 15000);
+      function done() { clearTimeout(t); try { w.webContents.removeListener('did-finish-load', done); } catch (e) {} resolve(); }
+      w.webContents.once('did-finish-load', done);
+    });
+  }
   async function getSnapshot() {
     if (snapCache && Date.now() - snapAt < 4000) return snapCache;
     const w = win(); if (!w) return snapCache;
-    try {
-      const s = await execJs(w, 'window.__mobileSnapshot ? window.__mobileSnapshot() : null');
-      if (s) { snapCache = s; snapAt = Date.now(); }
-    } catch (e) { /* נשתמש בקודם */ }
+    await waitLoaded(w);
+    for (let i = 0; i < 4; i++) {
+      try {
+        const s = await execJs(w, 'window.__mobileSnapshot ? window.__mobileSnapshot() : null');
+        if (s) { snapCache = s; snapAt = Date.now(); break; }
+      } catch (e) { /* נשתמש בקודם */ }
+      await new Promise(r => setTimeout(r, 1200));    // הדף עוד לא סיים לעלות: מנסים שוב
+    }
     return snapCache;
   }
   // מספר גרסה של האפליקציה (טביעה של הקובץ). נשלח לטלפון, ואפליקציה פתוחה מגרסה אחרת טוענת את עצמה מחדש
@@ -326,7 +339,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
   }
   async function handleMobileApi(req, res, p) {
     if (req.method === 'OPTIONS') { res.writeHead(204, cors()); return res.end(); }
-    if (p === '/api/m/info') return sendJson(res, 200, { app: 'luach', v: 1, viewEnabled: !!cfg.viewEnabled, adminEnabled: !!cfg.adminEnabled, shul: cfg.shulName || '' });
+    if (p === '/api/m/info') return sendJson(res, 200, { app: 'luach', v: 1, viewEnabled: !!cfg.viewEnabled, adminEnabled: !!cfg.adminEnabled, shul: cfg.shulName || '', ver: appVer });
     if (p === '/api/m/snapshot') {
       if (!cfg.viewEnabled && !(cfg.adminEnabled && mAuthed(req))) return sendJson(res, 403, { message: 'הצפייה מרחוק כבויה' });
       const s = await getSnapshot();
@@ -361,6 +374,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
         return sendJson(res, 200, { k });
       }
       if (p === '/api/m/admin/data') {
+        await waitLoaded(w);
         let d; try { d = await execJs(w, 'window.__mobileAdminData()', 15000); } catch (e) { return sendJson(res, 503, { message: 'הלוח לא מגיב כרגע, נסו שוב בעוד רגע' }); }
         return sendZ(req, res, 200, d, cors(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, verHdr())));
       }
@@ -756,12 +770,28 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
       }
     } catch (e) { /* הבדיקה הבאה בעוד דקה */ }
   }
-  function startWatchdog() { if (watchTimer) return; watchTimer = setInterval(watchdog, 60000); if (watchTimer.unref) watchTimer.unref(); }
+  function startWatchdog() { if (watchTimer) return; watchTimer = setInterval(watchdog, 30000); if (watchTimer.unref) watchTimer.unref(); }
 
-  async function init() { load(); msLoad(); startWatchdog(); if (cfg.viewEnabled || cfg.adminEnabled) await apply(); }
+  // מוודא שהשרת והמנהרה באמת פועלים (אם הוגדרו): מרים מחדש מה שלא עלה, בלי לגעת במה שכבר עובד.
+  // רץ אחרי הפעלה, כשהחלון נטען, אחרי יקיצה של המחשב ובכל פתיחה של ההגדרות.
+  let ensuring = false;
+  async function ensure() {
+    if (ensuring || !(cfg.viewEnabled || cfg.adminEnabled)) return;
+    ensuring = true;
+    try {
+      if (!server) { await stopServer(); await startServer(); serverFails = 0; }
+      if (cfg.tunnelEnabled && server && !tunnel.proc && !tunnel.starting) startTunnel(true).then(notify);
+      notify();
+    } catch (e) { /* הניסיון הבא */ } finally { ensuring = false; }
+  }
+  async function init() {
+    load(); msLoad(); startWatchdog();
+    if (cfg.viewEnabled || cfg.adminEnabled) await apply();
+    [4000, 15000, 45000, 120000, 300000].forEach(t => { const h = setTimeout(() => { ensure(); }, t); if (h.unref) h.unref(); });
+  }
   async function shutdown() { if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } stopTunnel(); await stopServer(); }
 
-  return { init, shutdown, getState, setConfig, qr, getAdminPassword, exportConfig, importConfig, resetConfig };
+  return { init, ensure, shutdown, getState, setConfig, qr, getAdminPassword, exportConfig, importConfig, resetConfig };
 }
 
 module.exports = { createRemoteServer };

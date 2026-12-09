@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, shell, safeStorage, session, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, safeStorage, session, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createRemoteServer } = require('./remote-server');
@@ -491,6 +491,7 @@ const remote = createRemoteServer({
   onState: (st) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-state', st); }
 });
 ipcMain.handle('remote-get', () => remote.getState());
+ipcMain.handle('remote-ensure', () => { remote.ensure().catch(() => {}); return true; });
 ipcMain.handle('remote-set', (event, data) => remote.setConfig(data));
 ipcMain.handle('remote-reveal-password', () => remote.getAdminPassword());
 ipcMain.handle('remote-qr', (event, text) => remote.qr(text));
@@ -542,6 +543,10 @@ app.whenReady().then(() => {
   try { powerSaveBlocker.start('prevent-app-suspension'); } catch (e) {}
   createWindow();
   remote.init().catch(() => {});
+  // אחרי יקיצה מהשינה או פתיחת נעילה, וכשהחלון סיים להיטען: מוודאים שהגישה מרחוק באמת עובדת
+  const ens = () => { [3000, 15000].forEach(t => setTimeout(() => { remote.ensure().catch(() => {}); }, t)); };
+  try { powerMonitor.on('resume', ens); powerMonitor.on('unlock-screen', ens); } catch (e) {}
+  if (mainWindow) mainWindow.webContents.on('did-finish-load', () => { setTimeout(() => { remote.ensure().catch(() => {}); }, 1500); });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

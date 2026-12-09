@@ -3991,6 +3991,12 @@ if (window.__PREVIEW) {
                                 <label class="switch-row"><span class="switch-text">הצג מסגרת</span><input type="checkbox" class="sw" id="panel-show-frame" checked onchange="updateActivePanelConfig()"></label>
                                 <label class="switch-row"><span class="switch-text">הצג רקע (כבוי = רקע שקוף)</span><input type="checkbox" class="sw" id="panel-show-bg" checked onchange="updateActivePanelConfig()"></label>
                             </div>
+                            <div class="btn-row" style="align-items: center; gap: 10px; justify-content: flex-start;">
+                                <span class="field-label">צבע הרקע של ההודעה</span>
+                                <input type="color" id="panel-bg-color" value="#fdfbf7" aria-label="צבע רקע ההודעה" oninput="document.getElementById('panel-bg-color').dataset.set='1'; updateActivePanelConfig()">
+                                <button type="button" class="btn btn-ghost" onclick="npResetBgColor()">ברירת מחדל</button>
+                            </div>
+                            <p class="field-hint">הצבע חל כשהרקע מופעל. אם יש תמונה בהודעה, התמונה מכסה את הרקע לפי הגודל והמיקום שנבחרו.</p>
 
                             <!-- כלי עריכת טקסט עשיר -->
                             <div class="sub-group">
@@ -10814,6 +10820,7 @@ if (window.__PREVIEW) {
             document.getElementById('panel-show-title').checked = p.showTitle !== false;
             document.getElementById('panel-show-frame').checked = p.showFrame !== false;
             document.getElementById('panel-show-bg').checked = p.showBackground !== false;
+            { const bc = document.getElementById('panel-bg-color'); if (bc) { bc.value = /^#[0-9a-fA-F]{6}$/.test(p.bgColor || '') ? p.bgColor : ((appSettings.cardBackgrounds && /^#[0-9a-fA-F]{6}$/.test(appSettings.cardBackgrounds.messagesColor || '')) ? appSettings.cardBackgrounds.messagesColor : '#fdfbf7'); bc.dataset.set = p.bgColor ? '1' : ''; } }
             { const en = document.getElementById('panel-enabled'); if (en) en.checked = p.enabled !== false; }
             updateNoticeScheduleHint();
             { const sh = document.getElementById('panel-special-hint');
@@ -10858,6 +10865,10 @@ if (window.__PREVIEW) {
             updateLiveNoticePreview();
         }
 
+        function npResetBgColor() {
+            const bc = document.getElementById('panel-bg-color'); if (bc) bc.dataset.set = '';
+            updateActivePanelConfig(); populatePanelEditorFields();
+        }
         function updateActivePanelConfig() {
             const p = getActiveNoticePanel();
             if (!p) return;
@@ -10867,6 +10878,7 @@ if (window.__PREVIEW) {
             p.showTitle = document.getElementById('panel-show-title').checked;
             p.showFrame = document.getElementById('panel-show-frame').checked;
             p.showBackground = document.getElementById('panel-show-bg').checked;
+            { const bc = document.getElementById('panel-bg-color'); if (bc) { if (bc.dataset.set === '1') p.bgColor = bc.value; else delete p.bgColor; } }
             { const en = document.getElementById('panel-enabled'); if (en) p.enabled = en.checked; }
             try { updateNoticeScheduleHint(); } catch (e) { /* לא קריטי */ }
             delete p.showCorners;
@@ -11357,8 +11369,9 @@ if (window.__PREVIEW) {
             card.classList.toggle('no-frame', panel.showFrame === false);
             card.classList.toggle('no-bg', !showBg);
             if (titleEl) titleEl.classList.toggle('title-hidden', panel.showTitle === false);
-            card.style.backgroundColor = showBg ? (bg.messagesColor || '#fdfbf7') : '';
-            card.style.backgroundImage = (showBg && cardBgImage('messages', card)) ? `url("${cardBgImage('messages', card)}")` : 'none';
+            const ownBg = (showBg && /^#[0-9a-fA-F]{6}$/.test(panel.bgColor || '')) ? panel.bgColor : '';
+            card.style.backgroundColor = showBg ? (ownBg || bg.messagesColor || '#fdfbf7') : '';
+            card.style.backgroundImage = (showBg && !ownBg && cardBgImage('messages', card)) ? `url("${cardBgImage('messages', card)}")` : 'none';
         }
 
         // תצוגה מקדימה נאמנה: עותק של החלונית בגודל שהיא תופסת על המסך — אותה כותרת, מסגרת, רקע,
@@ -11564,6 +11577,7 @@ if (window.__PREVIEW) {
                         <option value="half-right" ${preset === 'half-right' ? 'selected' : ''}>חצי ימין</option>
                         <option value="half-left" ${preset === 'half-left' ? 'selected' : ''}>חצי שמאל</option>
                     </select>
+                    <span style="font-size:0.85em; white-space:nowrap;">מיקום ביחס לכתב:</span>
                     <select aria-label="מיקום תמונה ${idx + 1} ביחס לכתב" title="האם התמונה תופיע מעל הכתב של ההודעה או מתחתיו" onchange="npSetTextLayer(${idx}, this.value)">
                         <option value="" ${w.dataset.textLayer !== 'below' ? 'selected' : ''}>מעל הכתב</option>
                         <option value="below" ${w.dataset.textLayer === 'below' ? 'selected' : ''}>מתחת לכתב</option>
@@ -15062,6 +15076,7 @@ function filterImagesByActivePanelForSlot(slot) {
             } else { a.type = 'password'; b.type = 'password'; btn.textContent = 'הצג'; }
         }
         async function remoteLoadUi() {
+            try { if (remoteHasApi() && window.electronAPI.remoteEnsure) window.electronAPI.remoteEnsure(); } catch (e) {}
             remoteRenderUi();
             if (remoteHasApi()) await remoteRefreshState();
         }
@@ -15128,6 +15143,7 @@ function filterImagesByActivePanelForSlot(slot) {
             if (!remoteHasApi() || window.__PREVIEW) return;
             if (window.electronAPI.onRemoteState) window.electronAPI.onRemoteState(st => remoteRefreshState(st));
             setTimeout(() => remoteRefreshState(), 1200);
+            try { if (window.electronAPI.remoteEnsure) setTimeout(() => window.electronAPI.remoteEnsure(), 2500); } catch (e) {}
         }
 
         /* ================== לוח יארצייטים אוטומטי ================== */
@@ -21470,7 +21486,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 zmanTypes: zmanTypes,
                 prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p) }; }),
                 lessons: torahLessonsArray.map(function (l, i) { return { i: i, topic: l.topicRabbi || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, day: l.day || '', calc: lessonTime(l) }; }),
-                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), fontKey: (p.style && p.style.fontFamily) || 'default', showTitle: p.showTitle !== false, img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
+                notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), fontKey: (p.style && p.style.fontFamily) || 'default', showTitle: p.showTitle !== false, showFrame: p.showFrame !== false, showBackground: p.showBackground !== false, bgColor: p.bgColor || '', img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
                 messages: (messageSettings.messages || []).map(function (m) { return { text: m, locked: m === DEFAULT_WELCOME_MESSAGE }; }),
                 messageInterval: messageSettings.interval || 10,
                 slots: getActiveSlotsForLayout(noticesLayoutNow()).map(function (n) { return { n: n, name: getSlotName(n) }; }),
@@ -21490,6 +21506,13 @@ function filterImagesByActivePanelForSlot(slot) {
             var clean = noImg(sanitizeNoticeHtml(String(html || '').slice(0, 20000)));
             p.html = clean; p.text = plainFromHtml(clean);
             if (p.style) { p.style.bold = false; p.style.italic = false; p.style.underline = false; }
+        }
+        // מראה החלונית מהטלפון: כותרת, מסגרת, רקע (שקוף או צבע)
+        function applyLook(p, d) {
+            if (d.showTitle !== undefined) p.showTitle = !!d.showTitle;
+            if (d.showFrame !== undefined) p.showFrame = !!d.showFrame;
+            if (d.showBackground !== undefined) p.showBackground = !!d.showBackground;
+            if (d.bgColor !== undefined) { if (/^#[0-9a-fA-F]{6}$/.test(d.bgColor)) p.bgColor = d.bgColor; else delete p.bgColor; }
         }
         function saveNotices() { localStorage.setItem('noticesSettings', JSON.stringify(noticesSettings)); }
         // תמונה להודעה (מוצגת במסך התוכנה בלבד): מלאה / חצי ימין / חצי שמאל של חלונית ההודעה
@@ -21513,6 +21536,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (typeof d.html === 'string') applyHtml(p, d.html);
                 p.duration = Math.min(120, Math.max(3, num(d.duration, 10)));
                 p.showTitle = !!title;                      // בלי כותרת: לא מציגים כותרת כלל
+                applyLook(p, d); if (!title) p.showTitle = false;
                 p.enabled = d.enabled !== false;
                 if (d.fontFamily && FONT_FAMILY_STACKS[d.fontFamily]) { p.style = p.style || {}; p.style.fontFamily = d.fontFamily; }
                 var slots = getActiveSlotsForLayout(noticesLayoutNow());
@@ -21526,6 +21550,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 var p = (noticesSettings.panels || []).find(function (x) { return x.id === d.id; });
                 if (!p || p.special) throw new Error('החלונית לא נמצאה');
                 if (d.title !== undefined) { p.title = str(d.title, 120); p.showTitle = !!p.title.trim(); }
+                applyLook(p, d); if (d.title !== undefined && !p.title.trim()) p.showTitle = false;
                 if (typeof d.html === 'string') applyHtml(p, d.html);
                 else if (d.text !== undefined) { p.text = str(d.text, 6000); delete p.html; }
                 if (d.duration !== undefined) p.duration = Math.min(120, Math.max(3, num(d.duration, 10)));
