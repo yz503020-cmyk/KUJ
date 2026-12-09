@@ -3447,6 +3447,23 @@ if (window.__PREVIEW) {
         </div>
     </div>
 
+    <div id="minute-rounding-modal" class="modal-overlay ds" style="z-index: 100010; display: none;">
+        <div class="modal-content ds-dialog method-dialog" role="dialog" aria-labelledby="minute-rounding-title">
+            <div class="ds-dialog-head">
+                <h3 id="minute-rounding-title">עיגול דקות</h3>
+                <button type="button" class="icon-btn" onclick="closeMinuteRounding()" title="סגירה" aria-label="סגירה"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-close"/></svg></button>
+            </div>
+            <div class="ds-dialog-body">
+                <p class="field-hint">לכל תפילה שתלויה בזמני היום אפשר להפעיל עיגול: חמש דקות קדימה (6:31 ← 6:35), חמש דקות אחורה (6:31 ← 6:30), או לחמש הדקות הקרובות ביותר (6:33 ← 6:35, 6:32 ← 6:30). אחרי האישור לחצו גם על שמירת ההגדרות.</p>
+                <div id="minute-rounding-rows"></div>
+                <div class="btn-row">
+                    <button type="button" class="btn btn-primary" onclick="saveMinuteRounding()">אישור</button>
+                    <button type="button" class="btn btn-subtle" onclick="closeMinuteRounding()">ביטול</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- עריכת שיטת החישוב: לכל זמן בוחרים לפי איזו שיטה הוא יחושב -->
     <div id="method-editor-modal" class="modal-overlay ds" style="z-index: 100010;">
         <div class="modal-content ds-dialog method-dialog" role="dialog" aria-labelledby="method-editor-title">
@@ -3847,15 +3864,11 @@ if (window.__PREVIEW) {
                     </header>
                     <div class="panel-body">
                         <label class="switch-row">
-                            <span class="switch-text">עיגול לחמש דקות עגולות: תפילות יום חול</span>
-                            <input type="checkbox" class="sw" id="round-chol">
+                            <span class="switch-text">עיגול דקות</span>
+                            <input type="checkbox" class="sw" id="minute-rounding-enabled" onchange="onMinuteRoundingToggle(this.checked)">
                         </label>
-                        <p class="field-hint">כשהשעה נקבעת לפי זמני היום, היא מעוגלת לחמש הדקות הקרובות: 17:42 תוצג כ-17:40, ו-17:43 תוצג כ-17:45. אם גם "שעה שבועית קבועה" פעילה, העיגול חל על הזמן הממוצע.</p>
-                        <label class="switch-row">
-                            <span class="switch-text">עיגול לחמש דקות עגולות: תפילות שבת</span>
-                            <input type="checkbox" class="sw" id="round-shabbat">
-                        </label>
-                        <p class="field-hint">אותו עיגול, בנפרד, לתפילות שבת שהשעה שלהן תלויה בזמני היום (כניסת שבת, צאת שבת וכדומה).</p>
+                        <div class="btn-row"><button type="button" class="btn btn-ghost" onclick="openMinuteRounding()">בחירת תפילות וסוג העיגול</button></div>
+                        <p class="field-hint">לכל תפילה שהשעה שלה תלויה בזמני היום אפשר לבחור אם לעגל, ואיך: חמש דקות קדימה, חמש דקות אחורה או לחמש הדקות הקרובות. אם גם "שעה שבועית קבועה" פעילה, העיגול חל על הזמן הממוצע.</p>
                         <label class="switch-row">
                             <span class="switch-text">שעה שבועית קבועה: תפילות יום חול</span>
                             <input type="checkbox" class="sw" id="chol-weekly-fixed">
@@ -12702,13 +12715,77 @@ function filterImagesByActivePanelForSlot(slot) {
             return new Date(d.getTime() + minutes * 60000);
         }
 
-        // עיגול לחמש דקות (17:42 -> 17:40, 17:43 -> 17:45)
-        function roundTimeStrTo5(str) {
-            const m = /(\d{1,2}):(\d{2})/.exec(str || '');
-            if (!m) return str;
-            let t = Math.round((parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) / 5) * 5;
-            t = ((t % 1440) + 1440) % 1440;
-            return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+        // עיגול דקות לתפילות שתלויות בזמני היום: mode = up (חמש דקות קדימה) / down (אחורה) / nearest (הכי קרוב)
+        function roundTimeStr(t, mode) {
+            const m = /^(\d{1,2}):(\d{2})$/.exec(t || '');
+            if (!m) return t;
+            let total = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+            const r = total % 5;
+            if (r !== 0) {
+                if (mode === 'up') total += 5 - r;
+                else if (mode === 'down') total -= r;
+                else total += (r >= 3) ? (5 - r) : -r;
+            }
+            total = ((total % 1440) + 1440) % 1440;
+            return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+        }
+        // מעבר חד-פעמי מההגדרה הישנה (שני מתגים: חול / שבת) לעיגול לפי תפילה: אותה התנהגות (הכי קרוב), לאותן תפילות
+        function migrateRounding() {
+            try {
+                if (appSettings.roundingV2) return;
+                appSettings.roundingV2 = true;
+                if (appSettings.roundChol === true || appSettings.roundShabbat === true) {
+                    appSettings.minuteRoundingEnabled = true;
+                    (prayerSettings || []).forEach(p => {
+                        if (!p || p.type === 'fixed' || p.roundEnabled !== undefined) return;
+                        if (p.group === 'shabbat' ? appSettings.roundShabbat === true : appSettings.roundChol === true) { p.roundEnabled = true; p.roundMode = 'nearest'; }
+                    });
+                    if (!window.__PREVIEW) { try { localStorage.setItem('prayerSettingsArray', JSON.stringify(prayerSettings)); } catch (e) {} }
+                }
+                delete appSettings.roundChol; delete appSettings.roundShabbat;
+                if (!window.__PREVIEW) { try { localStorage.setItem('appSettings', JSON.stringify(appSettings)); } catch (e) {} }
+            } catch (e) { /* לא קריטי */ }
+        }
+        function applyMinuteRounding(t, config) {
+            if (!appSettings.roundingV2) migrateRounding();
+            if (!appSettings.minuteRoundingEnabled || !config || !config.roundEnabled || config.type === 'fixed') return t;
+            return roundTimeStr(t, ['up', 'down', 'nearest'].includes(config.roundMode) ? config.roundMode : 'nearest');
+        }
+        function openMinuteRounding() {
+            const box = document.getElementById('minute-rounding-rows');
+            if (!box) return;
+            if (!appSettings.roundingV2) migrateRounding();
+            saveCurrentInputs();
+            const rows = [];
+            prayerSettings.forEach((p, i) => {
+                if (!p || p.type === 'fixed') return;
+                const mode = ['up', 'down', 'nearest'].includes(p.roundMode) ? p.roundMode : 'nearest';
+                const label = (p.name || 'תפילה') + (p.room ? ' (' + p.room + ')' : '') + (p.group === 'shabbat' ? ' - שבת' : '');
+                rows.push(`<div class="method-row" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #e5e5e5;">
+                    <label class="switch-row" style="flex:1; min-width:180px;"><span class="switch-text">${escapeHtml(label)}</span><input type="checkbox" class="sw" id="mr-en-${i}" ${p.roundEnabled ? 'checked' : ''}></label>
+                    <select id="mr-mode-${i}" aria-label="סוג עיגול">
+                        <option value="up" ${mode === 'up' ? 'selected' : ''}>חמש דקות קדימה</option>
+                        <option value="down" ${mode === 'down' ? 'selected' : ''}>חמש דקות אחורה</option>
+                        <option value="nearest" ${mode === 'nearest' ? 'selected' : ''}>הכי קרוב</option>
+                    </select></div>`);
+            });
+            box.innerHTML = rows.length ? rows.join('') : '<p class="field-hint">אין תפילות שתלויות בזמני היום. תפילות עם שעה קבועה לא מתעגלות.</p>';
+            document.getElementById('minute-rounding-modal').style.display = 'flex';
+        }
+        function closeMinuteRounding() { document.getElementById('minute-rounding-modal').style.display = 'none'; }
+        function saveMinuteRounding() {
+            prayerSettings.forEach((p, i) => {
+                const en = document.getElementById('mr-en-' + i), md = document.getElementById('mr-mode-' + i);
+                if (!en || !md) return;
+                p.roundEnabled = en.checked;
+                p.roundMode = md.value;
+            });
+            closeMinuteRounding();
+            if (typeof renderSettingsForms === 'function') { try { renderSettingsForms(); } catch (e) {} }
+        }
+        function onMinuteRoundingToggle(on) {
+            appSettings.minuteRoundingEnabled = !!on;
+            if (on) openMinuteRounding();
         }
 
         // שעה שבועית קבועה: ממוצע הזמן בימי ראשון עד שישי של השבוע הנוכחי (חישוב מקומי)
@@ -12787,7 +12864,7 @@ function filterImagesByActivePanelForSlot(slot) {
                         res = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
                     }
                 }
-                if (isShabbat ? appSettings.roundShabbat === true : appSettings.roundChol === true) res = roundTimeStrTo5(res);
+                res = applyMinuteRounding(res, config);
             }
             return res;
         }
@@ -17449,7 +17526,8 @@ function filterImagesByActivePanelForSlot(slot) {
             } else if (cat === 'prayers') {
                 exportData.data = {
                     prayerSettings: prayerSettings,
-                    highlightNextPrayer: appSettings.highlightNextPrayer
+                    highlightNextPrayer: appSettings.highlightNextPrayer,
+                    minuteRoundingEnabled: appSettings.minuteRoundingEnabled === true
                 };
                 exportToJsonFile(exportData, 'הגדרות תפילות - הלוח הדיגיטלי.json');
             } else if (cat === 'torah') {
@@ -17721,6 +17799,10 @@ function filterImagesByActivePanelForSlot(slot) {
                         appSettings.highlightNextPrayer = d.highlightNextPrayer;
                         saveAppSettingsLS();
                     }
+                    if (d.minuteRoundingEnabled !== undefined) {
+                        appSettings.minuteRoundingEnabled = d.minuteRoundingEnabled === true; appSettings.roundingV2 = true;
+                        saveAppSettingsLS();
+                    }
                     uiAlert('הגדרות זמני תפילות יובאו בהצלחה!');
                 } else if (cat === 'torah') {
                     if (d.torahLessonsArray) {
@@ -17922,8 +18004,8 @@ function filterImagesByActivePanelForSlot(slot) {
             document.getElementById('offline-calc-method').value = ZMANIM_METHODS[appSettings.offlineMethod] ? appSettings.offlineMethod : 'orHachaim';
             updateOfflineMethodStatus();
             document.getElementById('highlight-next-prayer').checked = appSettings.highlightNextPrayer === true;
-            document.getElementById('round-chol').checked = appSettings.roundChol === true;
-            document.getElementById('round-shabbat').checked = appSettings.roundShabbat === true;
+            if (!appSettings.roundingV2) migrateRounding();
+            { const mr = document.getElementById('minute-rounding-enabled'); if (mr) mr.checked = appSettings.minuteRoundingEnabled === true; }
             document.getElementById('chol-weekly-fixed').checked = appSettings.cholWeeklyFixed === true;
             document.getElementById('next-minyan-widget-enabled').checked = appSettings.nextMinyanWidget === true;
             document.getElementById('next-minyan-text-scale').value = String(appSettings.nextMinyanTextScale || 1);
@@ -18497,8 +18579,7 @@ function filterImagesByActivePanelForSlot(slot) {
 
             appSettings.offlineMethod = document.getElementById('offline-calc-method').value;
             appSettings.highlightNextPrayer = document.getElementById('highlight-next-prayer').checked;
-            appSettings.roundChol = document.getElementById('round-chol').checked;
-            appSettings.roundShabbat = document.getElementById('round-shabbat').checked;
+            { const mr = document.getElementById('minute-rounding-enabled'); if (mr) appSettings.minuteRoundingEnabled = mr.checked; }
             appSettings.cholWeeklyFixed = document.getElementById('chol-weekly-fixed').checked;
             appSettings.nextMinyanWidget = document.getElementById('next-minyan-widget-enabled').checked;
 
@@ -21799,11 +21880,12 @@ function filterImagesByActivePanelForSlot(slot) {
             },
             prayersSet: function (d) {
                 var list = Array.isArray(d.prayers) ? d.prayers : [];
-                var known = {}; (prayerSettings || []).forEach(function (x) { if (x.id) known[x.id] = 1; });
+                var known = {}, oldById = {}; (prayerSettings || []).forEach(function (x) { if (x.id) { known[x.id] = 1; oldById[x.id] = x; } });
                 prayerSettings = list.slice(0, 80).map(function (p) {
                     var type = (p.type && (p.type === 'fixed' || zmanTypes[p.type])) ? p.type : 'fixed';
                     var o = { id: (typeof p.id === 'string' && known[p.id]) ? p.id : newPrayerId(), name: str(p.name, 80), group: ['shacharit', 'mincha', 'arvit', 'shabbat', 'chol'].indexOf(p.group) >= 0 ? p.group : 'chol', type: type, room: str(p.room, 80) };
                     if (type === 'fixed') o.time = /^\d{1,2}:\d{2}$/.test(p.time) ? p.time : '12:00'; else o.offset = num(p.offset, 0);
+                    var old = oldById[o.id]; if (old && old.roundEnabled !== undefined) { o.roundEnabled = old.roundEnabled; o.roundMode = old.roundMode; }   // עיגול לפי תפילה נשמר
                     return o;
                 });
                 localStorage.setItem('prayerSettingsArray', JSON.stringify(prayerSettings));

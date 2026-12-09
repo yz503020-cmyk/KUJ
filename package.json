@@ -1,6 +1,6 @@
 {
   "name": "luach-digital-legacy",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "הלוח הדיגיטלי - לוח חכם לבית הכנסת זמנים ומודעות",
   "main": "main.js",
   "private": true,
