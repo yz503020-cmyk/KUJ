@@ -155,6 +155,18 @@ select.in{appearance:none;background-image:linear-gradient(45deg,transparent 50%
 .inst .ic{width:44px;height:44px;border-radius:14px;flex:none;overflow:hidden}.inst .ic img{width:100%;height:100%;display:block}
 .inst b{display:block;font-size:15.5px}.inst small{color:var(--mut);font-size:12px;line-height:1.4;display:block}
 .hint{font-size:12.5px;color:var(--mut);line-height:1.55;margin-top:8px}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
+.calw{text-align:center;font-size:12px;color:var(--mut);padding:2px 0}
+.calc{position:relative;aspect-ratio:1/1.1;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;min-width:0}
+.calc b{font-size:16px}.calc small{font-size:10.5px;color:var(--mut)}
+.calc.sh{background:rgba(226,184,96,.14)}
+.calc.td{border-color:var(--gold);box-shadow:0 0 0 2px rgba(226,184,96,.35)}
+.calc.ov::after{content:"";position:absolute;top:5px;inset-inline-start:5px;width:7px;height:7px;border-radius:50%;background:var(--gold2)}
+.calc.bl{visibility:hidden}
+.calp{display:grid;grid-template-columns:1fr 112px;gap:8px;align-items:center;margin:8px 0}
+.calp small{display:block;color:var(--mut);font-size:11.5px}
+.calp .in{padding:10px;direction:ltr;text-align:center}
+.calp.chg .in{border-color:var(--gold)}
 /* שהייה, פריסה, מיקום, מגש צבעים ותמונה */
 .pbtn{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);color:var(--mut);flex:none}
 .pbtn.on{background:rgba(255,123,134,.16);color:var(--bad);border-color:rgba(255,123,134,.45)}
@@ -750,6 +762,7 @@ var AGROUPS = [['shacharit', 'שחרית'], ['mincha', 'מנחה'], ['arvit', '�
 function adminPrayers() {
   var d = adminData; if (!d) return '<div class="empty">טוען...</div>';
   var h = '<div class="hero"><div class="day">תפילות ומניינים</div><div class="greg">לחיצה לעריכה · גררו את ⋮⋮ כדי לשנות סדר</div></div>';
+  h += '<button class="btn sec2" data-q="calendar" style="margin:4px 0 6px">' + ico('clock') + ' לוח שנה: שינוי זמנים ליום מסוים</button>';
   var row = function (p) { return '<div class="listrow" role="button" data-prayer="' + p.i + '" data-i="' + p.i + '"><span class="grip">' + ico('grip') + '</span><span class="nm"><b>' + esc(p.name || p.room || 'מניין') + '</b><small>' + esc(p.room || '') + (p.type !== 'fixed' ? ' · ' + esc(d.zmanTypes[p.type] || '') + (p.offset ? ' ' + (p.offset > 0 ? '+' : '') + p.offset + ' דק׳' : '') : '') + '</small></span><span class="tm t">' + esc(p.calc) + '</span>' + ico('edit') + '</div>'; };
   var any = false;
   AGROUPS.forEach(function (g) {
@@ -768,6 +781,7 @@ function adminMore() {
   return '<div class="hero"><div class="day">עוד</div></div>' +
     '<div class="card"><h3>חיבור</h3><div style="font-weight:600;word-break:break-all" class="t">' + esc(S.server) + '</div><div class="hint">מחובר כגבאי</div></div>' +
     '<button class="btn sec2" data-go="screens">' + ico('monitor') + ' מסכים מתחלפים</button><div style="height:10px"></div>' +
+    '<button class="btn sec2" data-q="calendar">' + ico('clock') + ' לוח שנה: שינוי זמנים ליום מסוים</button><div style="height:10px"></div>' +
     '<button class="btn sec2" id="bFonts"><b style="font-family:serif;font-size:18px;line-height:1">א</b> סוג הכתב בלוח</button><div style="height:10px"></div>' +
     '<button class="btn sec2" data-q="preview">' + ico('eye') + ' תצוגת מתפלל</button><div style="height:10px"></div>' +
     '<a class="btn sec2" style="text-decoration:none" href="' + esc(S.server) + '/admin" target="_blank" rel="noopener">ממשק ניהול מלא (למחשב)</a>' +
@@ -1210,7 +1224,7 @@ function bind() {
   app.querySelectorAll('.dl').forEach(enableDrag);
   app.querySelectorAll('[data-go]').forEach(function (e) { e.onclick = function () { tab = e.dataset.go; render(); }; });
   app.querySelectorAll('[data-seg]').forEach(function (e) { e.onclick = function () { prayerSeg = e.dataset.seg; prayerSegAt = Date.now(); render(true); }; });
-  app.querySelectorAll('[data-q]').forEach(function (e) { e.onclick = function () { var q = e.dataset.q; if (q === 'notice') noticeSheet(null); else if (q === 'ticker') tickerSheet(-1); else if (q === 'lesson') lessonSheet(null); else if (q === 'prayer') prayerSheet(null); else if (q === 'preview') { adminPreview = true; tab = 'home'; render(); } }; });
+  app.querySelectorAll('[data-q]').forEach(function (e) { e.onclick = function () { var q = e.dataset.q; if (q === 'notice') noticeSheet(null); else if (q === 'ticker') tickerSheet(-1); else if (q === 'lesson') lessonSheet(null); else if (q === 'prayer') prayerSheet(null); else if (q === 'calendar') calSheet(); else if (q === 'preview') { adminPreview = true; tab = 'home'; render(); } }; });
   app.querySelectorAll('[data-notice]').forEach(function (e) { e.onclick = function () { noticeSheet(e.dataset.notice); }; });
   app.querySelectorAll('[data-hp]').forEach(function (e) { e.onclick = function () { holidayPrayerSheet(e.dataset.hp, +e.dataset.hi); }; });
   app.querySelectorAll('[data-hpadd]').forEach(function (e) { e.onclick = function () { holidayPrayerSheet(e.dataset.hpadd, null); }; });
@@ -1591,6 +1605,76 @@ function tickerSheet(i) {
     (idx >= 0 ? '<div style="height:10px"></div><button class="btn danger" id="fR">מחיקה</button>' : ''), function () {
       $('#fS').onclick = function () { var t = $('#fX').value.trim(); if (!t) return toast('יש להזין טקסט', true); var l = list.slice(); if (idx >= 0) l[idx] = t; else l.push(t); op('messagesSet', { messages: l }); };
       var r = $('#fR'); if (r) r.onclick = function () { var l = list.slice(); l.splice(idx, 1); op('messagesSet', { messages: l }, 'נמחק'); };
+    });
+}
+/* ============ לוח שנה: שינוי זמנים וכותרות ליום מסוים ============ */
+function calOp(name, args) { return api('/api/m/admin/op', { body: { name: name, args: args } }); }
+function calIso(y, m, d) { return y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2); }
+function calSheet(y, m) {
+  if (y == null) { var n = new Date(); y = n.getFullYear(); m = n.getMonth(); }
+  openSheet('<h2>לוח שנה</h2><div class="hint">טוען...</div>');
+  calOp('dayOvMonth', { y: y, m: m }).then(function (r) { calRender(y, m, r); }).catch(function (e) { if (e.message !== 'unauth') toast(e.message || 'הטעינה נכשלה', true); closeSheet(); });
+}
+function calRender(y, m, r) {
+  var first = new Date(y, m, 1), nd = new Date(y, m + 1, 0).getDate(), t = new Date(), ti = calIso(t.getFullYear(), t.getMonth(), t.getDate());
+  var wd = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", 'ש'], cells = '', i, d;
+  for (i = 0; i < first.getDay(); i++) cells += '<div class="calc bl"></div>';
+  for (d = 1; d <= nd; d++) {
+    var iso = calIso(y, m, d), di = (r.days || {})[iso] || {}, dow = new Date(y, m, d).getDay();
+    cells += '<button class="calc' + (dow === 6 ? ' sh' : '') + (iso === ti ? ' td' : '') + (di.ov ? ' ov' : '') + '" data-cd="' + iso + '"><b>' + d + '</b><small>' + esc(di.h || '') + '</small></button>';
+  }
+  openSheet('<h2>לוח שנה</h2><div class="hint">בחרו יום כדי לשנות בו את זמני התפילות והכותרות. נקודה מסמנת יום שיש בו שינוי.</div>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin:12px 0 4px"><button class="ib" id="calP" aria-label="החודש הקודם" style="font-size:20px">&rarr;</button>' +
+    '<div style="flex:1;text-align:center;font-weight:700">' + esc(first.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' })) + '<div class="hint" style="margin:0">' + esc(r.heb || '') + '</div></div>' +
+    '<button class="ib" id="calN" aria-label="החודש הבא" style="font-size:20px">&larr;</button></div>' +
+    '<div class="calg">' + wd.map(function (w) { return '<div class="calw">' + w + '</div>'; }).join('') + cells + '</div>' +
+    '<div style="height:14px"></div><button class="btn sec2" id="calX">סגירה</button>', function (sh) {
+      var nm = m + 1, ny = y, pm = m - 1, py = y;
+      if (nm > 11) { nm = 0; ny++; } if (pm < 0) { pm = 11; py--; }
+      $('#calN').onclick = function () { calSheet(ny, nm); };
+      $('#calP').onclick = function () { calSheet(py, pm); };
+      $('#calX').onclick = closeSheet;
+      sh.querySelectorAll('[data-cd]').forEach(function (b) { b.onclick = function () { calDay(b.dataset.cd); }; });
+    });
+}
+function calDay(iso) {
+  openSheet('<h2>טוען...</h2>');
+  calOp('dayOvDay', { date: iso }).then(function (r) { calDayRender(iso, r.info); }).catch(function (e) { if (e.message !== 'unauth') toast(e.message || 'הטעינה נכשלה', true); closeSheet(); });
+}
+function calDayRender(iso, info) {
+  var y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1;
+  var kinds = [['chol', 'תפילות יום חול'], ['shabbat', 'תפילות שבת קודש']];
+  var secs = kinds.map(function (k) {
+    var s = info.sections[k[0]];
+    var rows = s.prayers.length ? s.prayers.map(function (p) {
+      var nm = p.name || p.room || 'מניין';
+      return '<div class="calp' + (p.changed ? ' chg' : '') + '"><span>' + esc(nm) + (p.room && p.room !== nm ? ' · ' + esc(p.room) : '') + '<small>' + (p.calc ? 'לפי ההגדרות: <span class="t">' + esc(p.calc) + '</span>' : '') + '</small></span>' +
+        '<input class="in t" type="time" data-ck="' + k[0] + '" data-id="' + esc(p.id) + '" value="' + esc(p.time) + '"></div>';
+    }).join('') : '<div class="hint">אין תפילות בקבוצה הזו.</div>';
+    return '<div class="card"><h3>' + k[1] + '</h3><label class="f" style="margin-top:0">כותרת ליום זה</label><input class="in" id="cT_' + k[0] + '" maxlength="80" placeholder="' + esc(s.defTitle) + '" value="' + esc(s.title) + '">' + rows +
+      chkRow('cN_' + k[0], 'הצג בהודעות ועדכונים', 'מיום שישי שלפני ועד היום הזה (בלוח הוא יוסר באותו יום)', s.notice) + '</div>';
+  }).join('');
+  openSheet('<h2>' + esc(info.label) + '</h2><div class="hint" style="margin-top:0">' + esc(info.greg) + '</div>' +
+    '<div class="hint">שעה ששינתם תחול רק ביום הזה. תפילה שלא שונתה ממשיכה להיות מחושבת לפי ההגדרות. כותרת ריקה היא ברירת המחדל.</div>' + secs +
+    chkRow('cRep', 'זכור גם לשנים הבאות', 'באותו תאריך עברי', info.repeat) +
+    '<div style="height:16px"></div><button class="btn" id="cS">שמירה</button><div style="height:10px"></div><button class="btn sec2" id="cB">חזרה ללוח השנה</button>' +
+    (info.found ? '<div style="height:10px"></div><button class="btn danger" id="cD">מחיקת השינויים ליום זה</button>' : ''), function (sh) {
+      $('#cB').onclick = function () { calSheet(y, m); };
+      $('#cS').onclick = async function () {
+        var a = { date: iso, repeat: $('#cRep').checked };
+        kinds.forEach(function (k) {
+          var times = {}; sh.querySelectorAll('[data-ck="' + k[0] + '"]').forEach(function (i) { if (i.value) times[i.dataset.id] = i.value; });
+          a[k[0]] = { title: $('#cT_' + k[0]).value, times: times, notice: $('#cN_' + k[0]).checked };
+        });
+        try { var r = await calOp('dayOvSet', a); toast(r.kept ? 'נשמר · הלוח מתעדכן' : 'לא היה שינוי ליום הזה'); refresh(true); calSheet(y, m); }
+        catch (e) { if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }
+      };
+      var dl = $('#cD'); if (dl) dl.onclick = function () {
+        confirmSheet('למחוק את השינויים של היום הזה?' + (info.repeat ? ' (הוא מוגדר גם לשנים הבאות, ויימחק גם משם)' : ''), async function () {
+          try { await calOp('dayOvDelete', { date: iso }); toast('השינויים נמחקו'); refresh(true); calSheet(y, m); }
+          catch (e) { if (e.message !== 'unauth') toast(e.message || 'המחיקה נכשלה', true); }
+        });
+      };
     });
 }
 /* ----- טופס זמן (משותף למניין ולשיעור) ----- */

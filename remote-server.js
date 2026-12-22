@@ -215,7 +215,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
     if (adminPageCache && adminPageCache.key === key) return adminPageCache;
     let html = fs.readFileSync(file, 'utf8');
     // המסך הראשי מוסתר כבר מהשורה הראשונה (לא נטענות התמונות והמסגרות שלו); ממשק הניהול נפתח מיד
-    const head = '<script src="/admin/boot.js"></script><style>body > *:not(#settings-modal):not(#notice-sched-modal):not(#ui-dialog):not(#info-tip-global):not(script):not(style):not(datalist){display:none!important}</style>';
+    const head = '<script src="/admin/boot.js"></script><style>body > *:not(#settings-modal):not(#notice-sched-modal):not(#day-ov-modal):not(#ui-dialog):not(#info-tip-global):not(script):not(style):not(datalist){display:none!important}</style>';
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => m + head); else html = head + html;
     const raw = Buffer.from(html, 'utf8');
     adminPageCache = { key, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', raw, gz: zlib.gzipSync(raw, { level: 9 }) };
@@ -290,7 +290,8 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
   };
   const MOBILE_OPS = new Set(['noticeAdd', 'noticeUpdate', 'noticeDelete', 'messagesSet', 'prayersSet', 'lessonsSet', 'noticeLayoutSet', 'noticeImageSet', 'holidayNoticeAdd', 'holidayNoticeUpdate', 'holidayNoticeDelete', 'holidayPrayersSet', 'noticeScheduleSet', 'fontsSet', 'fontsInfo',
     'screenMainSet', 'screenAdd', 'screenUpdate', 'screenDelete', 'screenPanelAdd', 'screenPanelUpdate', 'screenPanelDelete', 'screenPanelImageAdd', 'screenPanelImageSet',
-    'yahrzeitAdd', 'yahrzeitBulkAdd', 'yahrzeitDelete', 'yahrzeitOptions']);
+    'yahrzeitAdd', 'yahrzeitBulkAdd', 'yahrzeitDelete', 'yahrzeitOptions', 'dayOvMonth', 'dayOvDay', 'dayOvSet', 'dayOvDelete']);
+  const READ_OPS = new Set(['fontsInfo', 'dayOvMonth', 'dayOvDay']);   // קריאה בלבד: לא מרעננים ולא מעדכנים את תמונת הצפייה
   function cors(h) { return Object.assign({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Private-Network': 'true' }, h || {}); }
   function sendJson(res, code, obj) { send(res, code, JSON.stringify(obj), cors(Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, verHdr()))); }
   function mAuthed(req) {
@@ -383,6 +384,7 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
         if (!MOBILE_OPS.has(body.name)) return sendJson(res, 400, { message: 'פעולה לא מוכרת' });
         let r; try { r = await execJs(w, `window.__mobileOp(${JSON.stringify(body.name)}, ${JSON.stringify(JSON.stringify(body.args || {}))})`, 30000); } catch (e) { return sendJson(res, 503, { message: 'הלוח לא מגיב כרגע, נסו שוב בעוד רגע' }); }
         let out = {}; try { out = JSON.parse(r); } catch (e) { out = { ok: false, message: 'שגיאה' }; }
+        if (out.ok && READ_OPS.has(body.name)) return sendJson(res, 200, out);
         if (out.ok) {
           snapCache = null;
           // מציירים מחדש בלוח רק את מה שהשתנה; רק אם זה לא אפשרי - רענון מלא (שמחכה שהמחשב יהיה פנוי)
@@ -459,7 +461,13 @@ async function go(e){e.preventDefault();var er=document.getElementById('err');er
             const code = op.v === null ? `localStorage.removeItem(${JSON.stringify(op.k)})` : `localStorage.setItem(${JSON.stringify(op.k)}, ${JSON.stringify(String(op.v))})`;
             await execJs(w, code, 15000);
           }
-          if (ops.length) { scheduleHostReload(); changed(); }
+          if (ops.length) {
+            // הגדרות מסוימות מצוירות בלוח בלי רענון מלא; כל שאר השינויים מרעננים את הלוח כמו קודם
+            let applied = false;
+            try { applied = !!(await execJs(w, `window.__lsApplied ? window.__lsApplied(${JSON.stringify(ops.map(o => o.k))}) : false`)); } catch (e) { applied = false; }
+            if (!applied) scheduleHostReload();
+            changed();
+          }
           return send(res, 200, JSON.stringify({ ok: true }), { 'Content-Type': 'application/json' });
         }
         if (p === '/admin/api/db') {

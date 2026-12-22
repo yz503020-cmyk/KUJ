@@ -3464,6 +3464,37 @@ if (window.__PREVIEW) {
         </div>
     </div>
 
+    <!-- לוח שנה: שינוי זמני תפילות וכותרות ליום מסוים -->
+    <style>
+        .ds .dov-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+        .ds .dov-wd { text-align: center; font-size: 0.8rem; color: var(--text-dim); padding: 2px 0; }
+        .ds .dov-cell { position: relative; min-height: 3.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; font: inherit; color: inherit; padding: 2px; }
+        .ds .dov-cell:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+        .ds .dov-cell .g { font-weight: 700; font-size: 1rem; }
+        .ds .dov-cell .h { font-size: 0.75rem; color: var(--text-dim); }
+        .ds .dov-cell.sh { background: var(--accent-soft); }
+        .ds .dov-cell.today { outline: 2px solid var(--accent); }
+        .ds .dov-cell.has::after { content: ''; position: absolute; top: 5px; inset-inline-start: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+        .ds .dov-cell.blank { visibility: hidden; }
+        .ds .dov-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+        .ds .dov-nav .dov-month { text-align: center; line-height: 1.3; }
+        .ds .dov-nav .dov-month small { display: block; color: var(--text-dim); }
+        .ds .dov-card { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; background: var(--surface); }
+        .ds .dov-card h4 { margin: 0; font-size: 0.95rem; }
+        .ds .dov-prayer { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; gap: 0.5rem; align-items: center; }
+        .ds .dov-prayer small { color: var(--text-dim); display: block; }
+        .ds .dov-prayer.changed input { border-color: var(--accent-line); background: var(--accent-soft); }
+    </style>
+    <div id="day-ov-modal" class="modal-overlay ds" style="z-index: 100010; display: none;">
+        <div class="modal-content ds-dialog" role="dialog" aria-labelledby="day-ov-title" style="max-width: 44rem;">
+            <div class="ds-dialog-head">
+                <h3 id="day-ov-title">שינוי זמני תפילות ליום מסוים</h3>
+                <button type="button" class="icon-btn" onclick="closeDayOverrides()" title="סגירה" aria-label="סגירה"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#ic-close"/></svg></button>
+            </div>
+            <div class="ds-dialog-body" id="day-ov-body"></div>
+        </div>
+    </div>
+
     <!-- עריכת שיטת החישוב: לכל זמן בוחרים לפי איזו שיטה הוא יחושב -->
     <div id="method-editor-modal" class="modal-overlay ds" style="z-index: 100010;">
         <div class="modal-content ds-dialog method-dialog" role="dialog" aria-labelledby="method-editor-title">
@@ -3878,6 +3909,17 @@ if (window.__PREVIEW) {
                 </section>
                 <!-- הכותרת והשורות מגיעות מ-renderSettingsForms; ה-CSS הופך את הקופסה ללוח -->
                 <div id="settings-forms" class="dyn"></div>
+                <section class="panel" id="day-ov-panel">
+                    <header class="panel-head">
+                        <div class="panel-title">
+                            <span class="panel-icon"><svg class="ic" width="18" height="18" aria-hidden="true"><use href="#ic-alerts"/></svg></span>
+                            <div><h3>שינוי זמנים ליום מסוים</h3><p>לוח שנה עברי ולועזי: בוחרים יום ומשנים בו את זמני התפילות והכותרות של יום חול ושל שבת, אפשר גם לזכור לשנים הבאות ולהציג בהודעות ועדכונים מיום שישי שלפני.</p></div>
+                        </div>
+                    </header>
+                    <div class="panel-body">
+                        <div class="btn-row"><button type="button" class="btn btn-primary" onclick="openDayOverrides()">פתח לוח שנה</button></div>
+                    </div>
+                </section>
                 <section class="panel" id="print-prayers-panel">
                     <header class="panel-head">
                         <div class="panel-title">
@@ -10495,7 +10537,7 @@ if (window.__PREVIEW) {
         let noticeSchedSig = null;
         function noticeSchedTick() {
             try {
-                const sig = (noticesSettings.panels || []).filter(p => noticeSchedActive(p)).map(p => p.id + ':' + (noticeInSchedule(p) ? 1 : 0)).join(',');
+                const sig = (noticesSettings.panels || []).filter(p => noticeSchedActive(p)).map(p => p.id + ':' + (noticeInSchedule(p) ? 1 : 0)).join(',') + '|' + dayOvNoticePanels().map(p => p.id).join(',');
                 if (noticeSchedSig !== null && sig !== noticeSchedSig) {
                     startNoticesRotation();
                     const m = document.getElementById('settings-modal');
@@ -10508,7 +10550,8 @@ if (window.__PREVIEW) {
 
         // ברירת מחדל: רק הודעות פעילות (לתצוגה). includeDisabled = גם הודעות כבויות (לבניית הפריסה)
         function getPanelsForSlot(slot, includeDisabled) {
-            const panels = (noticesSettings.panels || []).filter(p => panelSlotNow(p) === slot && (includeDisabled || noticeIsShown(p)));
+            let panels = (noticesSettings.panels || []).filter(p => panelSlotNow(p) === slot && (includeDisabled || noticeIsShown(p)));
+            if (!includeDisabled && slot === 1) { const v = dayOvNoticePanels(); if (v.length) panels = panels.concat(v); }   // זמני יום מיוחד, מיום שישי שלפני
             return panels.length ? panels : null;
         }
 
@@ -12016,6 +12059,10 @@ function filterImagesByActivePanelForSlot(slot) {
             { topicRabbi: 'מסילת ישרים', time: '18:30', day: 'שבת קודש' }
         ];
 
+        // שינויי זמנים ליום מסוים (ראו dayOvDayInfo / dayOvApply)
+        let calcDateOverride = null;
+        let dayOverrides = (function () { try { const j = JSON.parse(localStorage.getItem('dayOverrides')); if (j && Array.isArray(j.list)) return j; } catch (e) {} return { list: [] }; })();
+        let dayOvVer = 0, dayOvCache = { iso: '', ver: -1, entry: null }, dayOvPanelsCache = null, dayOvCtxCache = {};
         let prayerSettings = JSON.parse(localStorage.getItem('prayerSettingsArray')) || defaultPrayerSettings;
         let torahLessonsArray = JSON.parse(localStorage.getItem('torahLessonsArray')) || defaultTorahLessons;
 
@@ -12793,7 +12840,7 @@ function filterImagesByActivePanelForSlot(slot) {
         const shabbatZmanimCache = {};
         function upcomingShabbatZman(type) {
             try {
-                const now = getCalendarNow(), dow = now.getDay();
+                const now = (calcDateOverride || getCalendarNow()), dow = now.getDay();
                 if (dow === 6) return null;
                 const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (6 - dow));
                 const key = [sat.getTime(), currentCityKey, appSettings.offlineMethod, appSettings.elevationCalcBase, appSettings.dstMode, appSettings.visibleHorizonDeg].join('|');
@@ -12813,7 +12860,7 @@ function filterImagesByActivePanelForSlot(slot) {
         const weeklyAvgCache = {};
         function weeklyAverageMinutes(config) {
             try {
-                const now = getCalendarNow();
+                const now = (calcDateOverride || getCalendarNow());
                 const sun = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
                 const conf = (appSettings.zmanimCustom || {})[config.type] || {};
                 // בשבוע של מעבר שעון (קיץ/חורף) מחשבים ממוצע רק מהימים שבאותו שעון כמו היום, כדי שהשעה לא תזוז בכ-10 דקות
@@ -12843,7 +12890,301 @@ function filterImagesByActivePanelForSlot(slot) {
             } catch (e) { return null; }
         }
 
-        function calculatePrayerTime(config) {
+        /* ===================== שינויי זמנים ליום מסוים =====================
+           dayOverrides.list = [{ id, g:'YYYY-MM-DD', hm:'חשוון', hd:15, repeat:bool,
+             chol:{ title, times:{ [מזהה תפילה]: 'HH:MM' }, notice:bool }, shabbat:{ ... } }]
+           שעה ששונתה גוברת על החישוב באותו יום בלבד (תפילות שלא שונו ממשיכות להתחשב לפי ההגדרות).
+           repeat = גם בשנים הבאות, באותו תאריך עברי. notice = להציג בהודעות ועדכונים משישי שלפני ועד אותו יום. */
+        function dayOvIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+        function dayOvParse(iso) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+            if (!m) throw new Error('תאריך לא תקין');
+            return new Date(+m[1], +m[2] - 1, +m[3], 12);
+        }
+        function dayOvHeb(d) {
+            try {
+                const h = HebrewCalendarOffline.gregorianToHebrew(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12));
+                return { m: h.monthName === "אדר ב'" ? 'אדר' : h.monthName, d: h.day };
+            } catch (e) { return null; }
+        }
+        function dayOvFind(d) {
+            const iso = dayOvIso(d);
+            let e = dayOverrides.list.find(x => x.g === iso);
+            if (e) return e;
+            const h = dayOvHeb(d);
+            return h ? (dayOverrides.list.find(x => x.repeat && x.hm === h.m && x.hd === h.d) || null) : null;
+        }
+        function dayOvFor(d) {
+            const iso = dayOvIso(d);
+            if (dayOvCache.iso === iso && dayOvCache.ver === dayOvVer) return dayOvCache.entry;
+            const e = dayOverrides.list.length ? dayOvFind(d) : null;
+            dayOvCache = { iso, ver: dayOvVer, entry: e };
+            return e;
+        }
+        function dayOvNormTime(t) {
+            const m = /^(\d{1,2}):(\d{2})$/.exec(String(t == null ? '' : t).trim());
+            return m ? m[1].padStart(2, '0') + ':' + m[2] : '';
+        }
+        function dayOvSave() {
+            try { localStorage.setItem('dayOverrides', JSON.stringify(dayOverrides)); } catch (e) { console.warn('dayOverrides save failed', e); }
+            dayOvVer++; dayOvPanelsCache = null; dayOvCtxCache = {};
+        }
+        function dayOvReload() {
+            try { const j = JSON.parse(localStorage.getItem('dayOverrides')); dayOverrides = (j && Array.isArray(j.list)) ? j : { list: [] }; } catch (e) { dayOverrides = { list: [] }; }
+            dayOvVer++; dayOvPanelsCache = null; dayOvCtxCache = {};
+        }
+        // מצייר מחדש את מה שמושפע: זמני התפילות, הכותרות, וההודעות האוטומטיות
+        function dayOvRefresh() {
+            try { updatePrayerDisplays(); } catch (e) {}
+            try { updatePrayerHighlights(); } catch (e) {}
+            try { applyDayOvTitles(); } catch (e) {}
+            try { startNoticesRotation(); } catch (e) {}
+        }
+        // השעה שנקבעה לתפילה ביום הנוכחי (אם יש)
+        function dayOvTimeFor(config) {
+            if (calcDateOverride || !config || !config.id || config.group === undefined || config.group === null || !dayOverrides.list.length) return '';
+            const e = dayOvFor(getShiftedNow());
+            const s = e && e[config.group === 'shabbat' ? 'shabbat' : 'chol'];
+            return (s && s.times) ? dayOvNormTime(s.times[config.id]) : '';
+        }
+        function dayOvTitleFor(kind) {
+            if (!dayOverrides.list.length) return '';
+            const e = dayOvFor(getShiftedNow());
+            const s = e && e[kind];
+            return (s && s.title) ? String(s.title).trim() : '';
+        }
+        function applyDayOvTitles() {
+            [['cholPrayers', 'chol', 'chol-prayers-title'], ['shabbatPrayers', 'shabbat', 'shabbat-prayers-title']].forEach(([key, kind, id]) => {
+                const h = document.getElementById(id);
+                if (!h) return;
+                const t = dayOvTitleFor(kind) || (appSettings.cardTitles || {})[key] || defaultAppSettings.cardTitles[key];
+                if (h.textContent !== t) { h.textContent = t; try { fitTitleTextToWidth(h); } catch (e) {} }
+            });
+        }
+        function dayOvPrayersFor(kind) {
+            return (prayerSettings || []).filter(p => p && p.id && (kind === 'shabbat' ? p.group === 'shabbat' : p.group !== 'shabbat'));
+        }
+        // שעת תפילה ליום מסוים (חישוב מקומי, בלי שינויי יום)
+        function dayOvPrayerCalc(p, date) {
+            try {
+                if (p.type === 'fixed') return p.time || '--:--';
+                const iso = dayOvIso(date);
+                let ctx = dayOvCtxCache[iso];
+                if (!ctx) {
+                    const city = israelCities[currentCityKey] || israelCities['beit_shemesh'];
+                    const eng = getZmanimEngine();
+                    const zOf = d => eng.zmanim(d.getFullYear(), d.getMonth() + 1, d.getDate(), city.lat, city.lng, city.elev);
+                    const t = zOf(date);
+                    if (!t) return '--:--';
+                    computeDerivedZmanim(t);
+                    const custom = appSettings.zmanimCustom || {};
+                    for (const key of Object.keys(zmanimNamesMap)) { const conf = custom[key] || {}; if (t[key] && conf.offset) t[key] = new Date(new Date(t[key]).getTime() + conf.offset * 60000); }
+                    const dow = date.getDay();
+                    const fri = new Date(date.getFullYear(), date.getMonth(), date.getDate() + (dow === 6 ? -1 : ((5 - dow + 7) % 7)), 12);
+                    const sat = new Date(fri.getFullYear(), fri.getMonth(), fri.getDate() + 1, 12);
+                    const friZ = zOf(fri), satZ = zOf(sat);
+                    ctx = { t, fri: friZ ? shiftByMinutes(friZ.sunset, getShabbatOffset('entry')) : null, hav: satZ ? shiftByMinutes(satZ.motzeiShabbat, getShabbatOffset('exit')) : null };
+                    if (Object.keys(dayOvCtxCache).length > 20) dayOvCtxCache = {};
+                    dayOvCtxCache[iso] = ctx;
+                }
+                const prev = calcDateOverride;
+                calcDateOverride = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+                try { return withOfflineZmanim(ctx, () => calculatePrayerTime(p, true)); } finally { calcDateOverride = prev; }
+            } catch (e) { return '--:--'; }
+        }
+        function dayOvDefaultTitle(kind) {
+            const key = kind === 'shabbat' ? 'shabbatPrayers' : 'cholPrayers';
+            return (appSettings.cardTitles || {})[key] || defaultAppSettings.cardTitles[key];
+        }
+        // כל המידע ליום אחד, לחלון העריכה (בתוכנה ובאפליקציה)
+        function dayOvDayInfo(iso) {
+            dayOvCtxCache = {};
+            const T = dayOvParse(iso), e = dayOvFind(T);
+            const out = {
+                date: iso, label: yzDayLabel(T), greg: T.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }),
+                repeat: !!(e && e.repeat), found: !!e, fromOtherYear: !!(e && e.g !== iso), sections: {}
+            };
+            ['chol', 'shabbat'].forEach(kind => {
+                const s = (e && e[kind]) || null;
+                out.sections[kind] = {
+                    title: (s && s.title) || '', defTitle: dayOvDefaultTitle(kind), notice: !!(s && s.notice),
+                    prayers: dayOvPrayersFor(kind).map(p => {
+                        const calc = dayOvNormTime(dayOvPrayerCalc(p, T));
+                        const ov = s && s.times ? dayOvNormTime(s.times[p.id]) : '';
+                        return { id: p.id, name: p.name || '', room: p.room || '', calc, time: ov || calc, changed: !!ov };
+                    })
+                };
+            });
+            return out;
+        }
+        function dayOvRemoveMatching(T) {
+            const iso = dayOvIso(T), h = dayOvHeb(T);
+            dayOverrides.list = dayOverrides.list.filter(x => !(x.g === iso || (x.repeat && h && x.hm === h.m && x.hd === h.d)));
+        }
+        // data = { repeat, chol:{title, times:{id:'HH:MM'}, notice}, shabbat:{...} }
+        function dayOvApply(iso, data) {
+            const T = dayOvParse(iso), h = dayOvHeb(T);
+            if (!h) throw new Error('לא ניתן לחשב את התאריך העברי');
+            data = data || {};
+            dayOvCtxCache = {};
+            const entry = { id: 'ov_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), g: iso, hm: h.m, hd: h.d, repeat: !!data.repeat };
+            ['chol', 'shabbat'].forEach(kind => {
+                const s = data[kind];
+                if (!s || typeof s !== 'object') return;
+                const title = String(s.title || '').trim().slice(0, 80), times = {};
+                dayOvPrayersFor(kind).forEach(p => {
+                    const t = dayOvNormTime((s.times || {})[p.id]);
+                    if (t && t !== dayOvNormTime(dayOvPrayerCalc(p, T))) times[p.id] = t;
+                });
+                if (!title && !Object.keys(times).length && !s.notice) return;
+                entry[kind] = { title, times, notice: !!s.notice };
+            });
+            dayOvRemoveMatching(T);
+            if (entry.chol || entry.shabbat) dayOverrides.list.push(entry);
+            dayOvSave();
+            return !!(entry.chol || entry.shabbat);
+        }
+        function dayOvDelete(iso) { dayOvRemoveMatching(dayOvParse(iso)); dayOvSave(); }
+        // חודש שלם לאפליקציה / ללוח השנה: תאריך עברי ואם יש שינוי
+        function dayOvMonthInfo(y, m) {
+            const H = HebrewCalendarOffline, days = {}, n = new Date(y, m + 1, 0).getDate();
+            let first = '', last = '';
+            for (let d = 1; d <= n; d++) {
+                const D = new Date(y, m, d, 12), h = H.gregorianToHebrew(D);
+                days[dayOvIso(D)] = { h: H.numToHebrew(h.day), ov: dayOvFind(D) ? 1 : 0 };
+                if (d === 1) first = h.monthName + ' ' + H.formatHebrewYear(h.year);
+                if (d === n) last = h.monthName + ' ' + H.formatHebrewYear(h.year);
+            }
+            return { days, heb: first === last ? first : (first + ' - ' + last) };
+        }
+        // הודעות אוטומטיות: מיום שישי שלפני התאריך ועד התאריך (ביום עצמו הן מוסרות)
+        function dayOvBuildPanel(T, kind, s) {
+            const title = (s.title && s.title.trim()) || dayOvDefaultTitle(kind);
+            const rows = dayOvPrayersFor(kind).map(p => {
+                const t = dayOvNormTime(s.times && s.times[p.id]) || dayOvPrayerCalc(p, T);
+                const name = p.name || p.room || 'מניין', room = (p.room || '').trim();
+                return '<div>' + escapeHtml(name) + (room && room !== name ? ' <span style="font-size:0.7em;">(' + escapeHtml(room) + ')</span>' : '') + ': <b>' + escapeHtml(t) + '</b></div>';
+            });
+            const np = newNoticePanel(title, 1, '');
+            np.id = 'dayov_' + dayOvIso(T) + '_' + kind;
+            np.special = 'dayTimes'; np.duration = 12; np.style.fontSize = '26px'; np.style.color = NOTICE_DEFAULT_COLOR;
+            np.html = '<div style="font-size: 0.7em;">' + escapeHtml(yzDayLabel(T)) + '</div>' + (rows.join('') || '<div>אין תפילות</div>');
+            return np;
+        }
+        function dayOvNoticePanels() {
+            try { if (!dayOverrides.list.length) return []; } catch (e) { return []; }   // לפני שההגדרות נטענו
+            const now = getShiftedNow(), iso = dayOvIso(now);
+            const c = dayOvPanelsCache;
+            if (c && c.iso === iso && c.ver === dayOvVer && Date.now() - c.t < 30000) return c.panels;
+            const out = [];
+            for (let k = 1; k <= 7; k++) {
+                const T = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, 12);
+                const e = dayOvFor(T);
+                if (!e) continue;
+                const gap = ((T.getDay() - 5 + 7) % 7) || 7;      // כמה ימים אחורה עד יום שישי שלפני התאריך
+                if (k > gap) continue;
+                ['chol', 'shabbat'].forEach(kind => { const s = e[kind]; if (s && s.notice) { try { out.push(dayOvBuildPanel(T, kind, s)); } catch (x) { console.warn('dayOv panel', x); } } });
+            }
+            dayOvPanelsCache = { iso, ver: dayOvVer, t: Date.now(), panels: out };
+            return out;
+        }
+
+        /* ---------- חלון לוח שנה: שינוי זמני תפילות וכותרות ליום מסוים ---------- */
+        let dayOvUi = { y: 0, m: 0, iso: '', msg: '' };
+        function openDayOverrides() {
+            const n = getShiftedNow();
+            dayOvUi = { y: n.getFullYear(), m: n.getMonth(), iso: '', msg: '' };
+            document.getElementById('day-ov-modal').style.display = 'flex';
+            renderDayOvCalendar();
+        }
+        function closeDayOverrides() { document.getElementById('day-ov-modal').style.display = 'none'; }
+        function dayOvMove(d) {
+            let m = dayOvUi.m + d, y = dayOvUi.y;
+            if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+            dayOvUi.y = y; dayOvUi.m = m; dayOvUi.msg = '';
+            renderDayOvCalendar();
+        }
+        function renderDayOvCalendar() {
+            dayOvUi.iso = '';
+            const body = document.getElementById('day-ov-body');
+            if (!body) return;
+            const { y, m } = dayOvUi, info = dayOvMonthInfo(y, m);
+            const first = new Date(y, m, 1, 12), n = new Date(y, m + 1, 0).getDate(), todayIso = dayOvIso(getShiftedNow());
+            const wd = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", 'שבת'];
+            let cells = '';
+            for (let i = 0; i < first.getDay(); i++) cells += '<div class="dov-cell blank"></div>';
+            for (let d = 1; d <= n; d++) {
+                const D = new Date(y, m, d, 12), iso = dayOvIso(D), di = info.days[iso] || {};
+                cells += '<button type="button" class="dov-cell' + (D.getDay() === 6 ? ' sh' : '') + (iso === todayIso ? ' today' : '') + (di.ov ? ' has' : '') + '" onclick="openDayOvDay(\'' + iso + '\')"><span class="g">' + d + '</span><span class="h">' + escapeHtml(di.h || '') + '</span></button>';
+            }
+            body.innerHTML =
+                '<p class="field-hint">לחצו על יום כדי לשנות בו את זמני התפילות והכותרות. נקודה בפינה מסמנת יום שיש בו שינוי.</p>' +
+                (dayOvUi.msg ? '<div class="status-text">' + escapeHtml(dayOvUi.msg) + '</div>' : '') +
+                '<div class="dov-nav"><button type="button" class="btn btn-subtle" onclick="dayOvMove(1)" aria-label="החודש הבא">&rarr;</button>' +
+                '<div class="dov-month"><b>' + escapeHtml(first.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' })) + '</b><small>' + escapeHtml(info.heb) + '</small></div>' +
+                '<button type="button" class="btn btn-subtle" onclick="dayOvMove(-1)" aria-label="החודש הקודם">&larr;</button></div>' +
+                '<div class="dov-grid">' + wd.map(w => '<div class="dov-wd">' + w + '</div>').join('') + cells + '</div>';
+        }
+        function dayOvChk(id) { const e = document.getElementById(id); return !!(e && e.checked); }
+        function openDayOvDay(iso) {
+            dayOvUi.iso = iso; dayOvUi.msg = '';
+            const body = document.getElementById('day-ov-body');
+            let info;
+            try { info = dayOvDayInfo(iso); } catch (e) { uiAlert('לא ניתן לפתוח את היום: ' + e.message); return; }
+            const kinds = [['chol', 'תפילות יום חול'], ['shabbat', 'תפילות שבת קודש']];
+            const sec = kinds.map(([kind, label]) => {
+                const s = info.sections[kind];
+                const rows = s.prayers.length ? s.prayers.map(p => {
+                    const nm = p.name || p.room || 'מניין';
+                    return '<div class="dov-prayer' + (p.changed ? ' changed' : '') + '"><span>' + escapeHtml(nm) + (p.room && p.room !== nm ? ' <small>' + escapeHtml(p.room) + '</small>' : '') + '<small>' + (p.calc ? 'לפי ההגדרות: ' + escapeHtml(p.calc) : '') + '</small></span>' +
+                        '<input type="time" data-dov-kind="' + kind + '" data-id="' + escapeHtml(p.id) + '" value="' + escapeHtml(p.time) + '"></div>';
+                }).join('') : '<p class="field-hint">אין תפילות בקבוצה הזו.</p>';
+                return '<div class="dov-card"><h4>' + label + '</h4>' +
+                    '<label class="field"><span class="field-label">כותרת ליום זה</span><input type="text" id="dov-title-' + kind + '" maxlength="80" placeholder="' + escapeHtml(s.defTitle) + '" value="' + escapeHtml(s.title) + '"></label>' +
+                    rows +
+                    '<label class="switch-row"><span class="switch-text">הצג בהודעות ועדכונים מיום שישי שלפני ועד היום הזה (בלוח הוא יוסר באותו יום)</span><input type="checkbox" class="sw" id="dov-notice-' + kind + '"' + (s.notice ? ' checked' : '') + '></label></div>';
+            }).join('');
+            body.innerHTML =
+                '<div><b>' + escapeHtml(info.label) + '</b><div class="field-hint">' + escapeHtml(info.greg) + '</div></div>' +
+                '<p class="field-hint">שעה שתשנו תחול רק ביום הזה. תפילה שלא שונתה ממשיכה להיות מחושבת לפי ההגדרות. כותרת ריקה היא ברירת המחדל.</p>' +
+                sec +
+                '<label class="switch-row"><span class="switch-text">זכור גם לשנים הבאות (באותו תאריך עברי)</span><input type="checkbox" class="sw" id="dov-repeat"' + (info.repeat ? ' checked' : '') + '></label>' +
+                '<div class="btn-row"><button type="button" class="btn btn-primary" onclick="saveDayOvDay()">שמירה</button>' +
+                '<button type="button" class="btn btn-subtle" onclick="renderDayOvCalendar()">חזרה ללוח השנה</button>' +
+                (info.found ? '<button type="button" class="btn btn-ghost" onclick="deleteDayOvDay()">מחיקת השינויים ליום זה</button>' : '') + '</div>';
+            body.scrollTop = 0;
+        }
+        function saveDayOvDay() {
+            const iso = dayOvUi.iso;
+            if (!iso) return;
+            const data = { repeat: dayOvChk('dov-repeat') };
+            ['chol', 'shabbat'].forEach(kind => {
+                const times = {};
+                document.querySelectorAll('[data-dov-kind="' + kind + '"]').forEach(inp => { if (inp.value) times[inp.dataset.id] = inp.value; });
+                const t = document.getElementById('dov-title-' + kind);
+                data[kind] = { title: t ? t.value : '', times, notice: dayOvChk('dov-notice-' + kind) };
+            });
+            try {
+                const kept = dayOvApply(iso, data);
+                dayOvRefresh();
+                dayOvUi.msg = kept ? 'השינויים נשמרו' : 'לא היה שינוי ליום הזה, ולכן לא נשמר דבר';
+                renderDayOvCalendar();
+            } catch (e) { uiAlert('השמירה נכשלה: ' + e.message); }
+        }
+        async function deleteDayOvDay() {
+            const iso = dayOvUi.iso;
+            if (!iso) return;
+            let info = null; try { info = dayOvDayInfo(iso); } catch (e) {}
+            if (!await uiConfirm('למחוק את כל השינויים של היום הזה?' + ((info && info.repeat) ? '\nהשינוי מוגדר גם לשנים הבאות, ולכן יימחק גם משם.' : ''))) return;
+            try { dayOvDelete(iso); dayOvRefresh(); dayOvUi.msg = 'השינויים נמחקו'; renderDayOvCalendar(); } catch (e) { uiAlert('המחיקה נכשלה: ' + e.message); }
+        }
+
+        function calculatePrayerTime(config, noDayOverride) {
+            if (!noDayOverride) { const t = dayOvTimeFor(config); if (t) return t; }
+            return calculatePrayerTimeBase(config);
+        }
+
+        function calculatePrayerTimeBase(config) {
             if (!config) return '--:--';
             if (config.type === 'fixed') return config.time || '--:--';
             let baseZmanIso = null;
@@ -13393,6 +13734,7 @@ function filterImagesByActivePanelForSlot(slot) {
                     updateHebrewDateAndDafYomi();
                     updateShabbatParashaAndHolidays();
                     yahrzeitSyncNotices();
+                    try { dayOvRefresh(); } catch (e) {}
                 }
             }, 20000);
         }
@@ -14289,6 +14631,7 @@ function filterImagesByActivePanelForSlot(slot) {
             initAllScrolling();
             updatePrayerHighlights();
             updateShtieblechWidgets();
+            try { dayOvPanelsCache = null; applyDayOvTitles(); } catch (e) {}
         }
 
         /* ------------------------------------------------------------------ */
@@ -16243,7 +16586,8 @@ function filterImagesByActivePanelForSlot(slot) {
                 shabbatPrayers: ['shabbat-prayers-title']
             };
             for (const [key, ids] of Object.entries(titleEls)) {
-                const text = (appSettings.cardTitles || {})[key] || defaultAppSettings.cardTitles[key];
+                let text = (appSettings.cardTitles || {})[key] || defaultAppSettings.cardTitles[key];
+                if (key === 'cholPrayers' || key === 'shabbatPrayers') text = dayOvTitleFor(key === 'cholPrayers' ? 'chol' : 'shabbat') || text;   // כותרת ליום מסוים
                 ids.forEach(id => {
                     const h = document.getElementById(id);
                     if (h) { h.textContent = text; fitTitleTextToWidth(h); }
@@ -17649,6 +17993,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 noticesSettings: noticesSettings,
                 screensSettings: screensSettings,
                 yahrzeitSettings: yahrzeitSettings,
+                dayOverrides: dayOverrides,
                 screensImages: scrCollectImages(),
                 countdownSettings: countdownSettings,
                 messageSettings: messageSettings,
@@ -17742,6 +18087,11 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (imported.yahrzeitSettings && Array.isArray(imported.yahrzeitSettings.entries)) {
                     yahrzeitSettings = Object.assign(yahrzeitSettings, imported.yahrzeitSettings);
                     yahrzeitSave();
+                }
+                if (imported.dayOverrides && Array.isArray(imported.dayOverrides.list)) {
+                    dayOverrides = imported.dayOverrides;
+                    dayOvSave();
+                    try { dayOvRefresh(); } catch (e) {}
                 }
                 if (imported.countdownSettings) {
                     countdownSettings = imported.countdownSettings;
@@ -18468,7 +18818,7 @@ function filterImagesByActivePanelForSlot(slot) {
 
         /* ---------- ביטול / ביצוע חוזר של שינויים בלוח (עד 5 אחרונים) ---------- */
         const settingsHistory = { stack: [], idx: -1, busy: false };
-        const SETTINGS_HISTORY_KEYS = { appSettings: 'appSettings', prayerSettings: 'prayerSettingsArray', torahLessonsArray: 'torahLessonsArray', noticesSettings: 'noticesSettings', screensSettings: 'screensSettings', messageSettings: 'messageSettings', countdownSettings: 'countdownSettings', yahrzeitSettings: 'yahrzeitSettings', customCities: 'customCities' };
+        const SETTINGS_HISTORY_KEYS = { appSettings: 'appSettings', prayerSettings: 'prayerSettingsArray', torahLessonsArray: 'torahLessonsArray', noticesSettings: 'noticesSettings', screensSettings: 'screensSettings', messageSettings: 'messageSettings', countdownSettings: 'countdownSettings', yahrzeitSettings: 'yahrzeitSettings', dayOverrides: 'dayOverrides', customCities: 'customCities' };
         function settingsSnapshotNow() {
             const snap = {};
             Object.keys(SETTINGS_HISTORY_KEYS).forEach(k => {
@@ -21355,7 +21705,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (n) next = { name: n.prayer.name || n.prayer.room || 'מניין', room: n.prayer.room || '', time: n.timeStr, minutes: Math.round(n.diff / 60000), sec: Math.round(n.diff / 1000) };
             } catch (e) { next = null; }
             var now = getShiftedNow();
-            var panels = (noticesSettings.panels || []).filter(function (p) { return !p.special && noticeIsShown(p); }).map(function (p) {
+            var panels = (noticesSettings.panels || []).filter(function (p) { return !p.special && noticeIsShown(p); }).concat(dayOvNoticePanels()).map(function (p) {
                 return { id: p.id, title: p.title || '', text: panelText(p), html: panelHtmlOut(p), base: panelBase(p), duration: p.duration || 10 };
             });
             return JSON.stringify({
@@ -21565,7 +21915,7 @@ function filterImagesByActivePanelForSlot(slot) {
         window.__mobileAdminData = function () {
             return JSON.stringify({
                 zmanTypes: zmanTypes,
-                prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p) }; }),
+                prayers: prayerSettings.map(function (p, i) { return { i: i, id: p.id || '', name: p.name || '', room: p.room || '', group: p.group || 'chol', type: p.type || 'fixed', time: p.time || '', offset: parseInt(p.offset, 10) || 0, calc: calculatePrayerTime(p, true) }; }),
                 lessons: torahLessonsArray.map(function (l, i) { return { i: i, topic: l.topicRabbi || '', type: l.type || 'fixed', time: l.time || '', offset: parseInt(l.offset, 10) || 0, day: l.day || '', calc: lessonTime(l) }; }),
                 notices: (noticesSettings.panels || []).map(function (p, i) { var eh = ''; if (!p.special) { try { eh = noImg(sanitizeNoticeHtml(panelHtmlForEditor(p))); } catch (e) { eh = ''; } } return { id: p.id, i: i, title: p.title || '', text: panelText(p), html: eh, duration: p.duration || 10, special: p.special || '', enabled: p.enabled !== false, slot: p.slot || 1, color: (p.style && p.style.color) || '', align: (p.style && p.style.align) || 'center', fontPx: fontPxOf(p), fontFamily: fontStackOf(p), fontKey: (p.style && p.style.fontFamily) || 'default', showTitle: p.showTitle !== false, showFrame: p.showFrame !== false, showBackground: p.showBackground !== false, bgColor: p.bgColor || '', img: imgInfo(p.id), schedule: noticeSchedRanges(p), scheduleOff: !!p.scheduleOff, shown: noticeIsShown(p) }; }),
                 messages: (messageSettings.messages || []).map(function (m) { return { text: m, locked: m === DEFAULT_WELCOME_MESSAGE }; }),
@@ -21899,7 +22249,25 @@ function filterImagesByActivePanelForSlot(slot) {
                     return o;
                 });
                 localStorage.setItem('torahLessonsArray', JSON.stringify(torahLessonsArray));
-            }
+            },
+            // שינויי זמנים ליום מסוים (לוח שנה): קריאה (dayOvMonth, dayOvDay) וכתיבה (dayOvSet, dayOvDelete)
+            dayOvMonth: function (d) {
+                var y = num(d.y, 0), m = num(d.m, -1);
+                if (y < 2000 || y > 2200 || m < 0 || m > 11) throw new Error('חודש לא תקין');
+                return dayOvMonthInfo(y, m);
+            },
+            dayOvDay: function (d) { return { info: dayOvDayInfo(String(d.date || '')) }; },
+            dayOvSet: function (d) {
+                var iso = String(d.date || ''); dayOvParse(iso);
+                var clean = function (sec) {
+                    if (!sec || typeof sec !== 'object') return null;
+                    var times = {}; Object.keys(sec.times || {}).slice(0, 80).forEach(function (id) { times[String(id).slice(0, 60)] = String(sec.times[id] == null ? '' : sec.times[id]).slice(0, 8); });
+                    return { title: str(sec.title, 80), times: times, notice: !!sec.notice };
+                };
+                var kept = dayOvApply(iso, { repeat: !!d.repeat, chol: clean(d.chol), shabbat: clean(d.shabbat) });
+                return { kept: kept };
+            },
+            dayOvDelete: function (d) { dayOvDelete(String(d.date || '')); }
         };
         // אחרי פעולה מהטלפון: מציירים מחדש רק את מה שהשתנה, בלי לרענן את כל הלוח.
         // כך לא נמחקים שינויים שמישהו עורך באותו רגע במחשב, והסבב של ההודעות והמסכים לא מתחיל מהתחלה.
@@ -21935,8 +22303,10 @@ function filterImagesByActivePanelForSlot(slot) {
                     if (modalOpen) safe(renderTorahLessonsSettings);
                 } else if (/^holiday/.test(name)) {
                     safe(scrSchedule);
-                } else if (name === 'fontsInfo') {
+                } else if (name === 'fontsInfo' || name === 'dayOvMonth' || name === 'dayOvDay') {
                     return true;                                   // קריאה בלבד, אין מה לצייר
+                } else if (name === 'dayOvSet' || name === 'dayOvDelete') {
+                    safe(dayOvRefresh);
                 } else if (name === 'fontsSet') {
                     safe(applyFontFamily);
                     if (modalOpen) safe(() => { const f = appSettings.fontFamilySettings || {}; document.getElementById('font-family-heading').value = f.heading || 'default'; document.getElementById('font-family-content').value = f.content || 'default'; });
@@ -21952,6 +22322,21 @@ function filterImagesByActivePanelForSlot(slot) {
                 if (modalOpen) remoteToast('התקבל עדכון מהטלפון והוא מוצג בלוח');
                 return true;
             } catch (e) { return false; }
+        };
+        // שינויים מהניהול המלא מרחוק בהגדרות מסוימות (תפילות, שיעורים, זמנים ליום מסוים): מציירים מחדש רק את מה שהשתנה,
+        // בלי לרענן את כל הלוח (רענון מלא גורם לכיבוי והדלקה של המסך). בכל מקרה אחר או בזמן עריכה במחשב: false, והשרת מרענן.
+        const LS_LIVE_APPLY = {
+            dayOverrides: () => { dayOvReload(); dayOvRefresh(); },
+            prayerSettingsArray: () => { prayerSettings = JSON.parse(localStorage.getItem('prayerSettingsArray')) || defaultPrayerSettings; dayOvPanelsCache = null; ensurePrayerIds(); updatePrayerDisplays(); updatePrayerHighlights(); },
+            torahLessonsArray: () => { torahLessonsArray = JSON.parse(localStorage.getItem('torahLessonsArray')) || defaultTorahLessons; updateTorahLessonsDisplays(); }
+        };
+        window.__lsApplied = function (keys) {
+            try {
+                if (!Array.isArray(keys) || !keys.length || !keys.every(k => LS_LIVE_APPLY[k])) return false;
+                if (window.__remoteBusy && window.__remoteBusy()) return false;
+                Array.from(new Set(keys)).forEach(k => LS_LIVE_APPLY[k]());
+                return true;
+            } catch (e) { console.warn('ls live apply', e); return false; }
         };
         // שינויים מהניהול המלא מרחוק: הלוח מתרענן, אבל לא בזמן שמישהו עורך הגדרות או מקליד סיסמה במחשב
         window.__remoteBusy = function () {
