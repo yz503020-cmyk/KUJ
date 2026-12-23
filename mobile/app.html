@@ -1641,6 +1641,10 @@ function calDay(iso) {
   openSheet('<h2>טוען...</h2>');
   calOp('dayOvDay', { date: iso }).then(function (r) { calDayRender(iso, r.info); }).catch(function (e) { if (e.message !== 'unauth') toast(e.message || 'הטעינה נכשלה', true); closeSheet(); });
 }
+function calExtraRow(x) {
+  x = x || {};
+  return '<div class="calx" data-xid="' + esc(x.id || '') + '" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input class="in xn" maxlength="80" placeholder="שם התפילה" value="' + esc(x.name || '') + '" style="flex:2;min-width:120px"><input class="in xr" maxlength="80" placeholder="חדר" value="' + esc(x.room || '') + '" style="flex:1;min-width:80px"><input class="in t xt" type="time" value="' + esc(x.time || '') + '" style="flex:1"><button type="button" class="btn danger" data-delx style="width:auto;padding:0 12px">✕</button></div>';
+}
 function calDayRender(iso, info) {
   var y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1;
   var kinds = [['chol', 'תפילות יום חול'], ['shabbat', 'תפילות שבת קודש']];
@@ -1648,10 +1652,14 @@ function calDayRender(iso, info) {
     var s = info.sections[k[0]];
     var rows = s.prayers.length ? s.prayers.map(function (p) {
       var nm = p.name || p.room || 'מניין';
-      return '<div class="calp' + (p.changed ? ' chg' : '') + '"><span>' + esc(nm) + (p.room && p.room !== nm ? ' · ' + esc(p.room) : '') + '<small>' + (p.calc ? 'לפי ההגדרות: <span class="t">' + esc(p.calc) + '</span>' : '') + '</small></span>' +
+      return '<div class="calp' + (p.changed ? ' chg' : '') + '" style="' + (p.hidden ? 'opacity:.55' : '') + '"><span>' + esc(nm) + (p.room && p.room !== nm ? ' · ' + esc(p.room) : '') + '<small>' + (p.calc ? 'לפי ההגדרות: <span class="t">' + esc(p.calc) + '</span>' : '') + '</small></span>' +
+        '<label style="font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:4px"><input type="checkbox" data-hk="' + k[0] + '" data-id="' + esc(p.id) + '"' + (p.hidden ? ' checked' : '') + '>הסתר</label>' +
         '<input class="in t" type="time" data-ck="' + k[0] + '" data-id="' + esc(p.id) + '" value="' + esc(p.time) + '"></div>';
     }).join('') : '<div class="hint">אין תפילות בקבוצה הזו.</div>';
     return '<div class="card"><h3>' + k[1] + '</h3><label class="f" style="margin-top:0">כותרת ליום זה</label><input class="in" id="cT_' + k[0] + '" maxlength="80" placeholder="' + esc(s.defTitle) + '" value="' + esc(s.title) + '">' + rows +
+      '<label class="f">תפילות נוספות ליום זה בלבד</label><div id="cX_' + k[0] + '">' + (s.extra || []).map(calExtraRow).join('') + '</div>' +
+      '<button class="btn sec2" type="button" data-addx="' + k[0] + '" style="margin-top:8px">+ הוספת תפילה</button>' +
+      (s.slots && s.slots.length > 1 ? '<label class="f">באיזו חלונית הודעות להציג</label><select class="in" id="cS_' + k[0] + '">' + s.slots.map(function (x) { return '<option value="' + x.n + '"' + (x.n === s.slot ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' : '') +
       chkRow('cN_' + k[0], 'הצג בהודעות ועדכונים', 'מיום שישי שלפני ועד היום הזה (בלוח הוא יוסר באותו יום)', s.notice) + '</div>';
   }).join('');
   openSheet('<h2>' + esc(info.label) + '</h2><div class="hint" style="margin-top:0">' + esc(info.greg) + '</div>' +
@@ -1660,11 +1668,16 @@ function calDayRender(iso, info) {
     '<div style="height:16px"></div><button class="btn" id="cS">שמירה</button><div style="height:10px"></div><button class="btn sec2" id="cB">חזרה ללוח השנה</button>' +
     (info.found ? '<div style="height:10px"></div><button class="btn danger" id="cD">מחיקת השינויים ליום זה</button>' : ''), function (sh) {
       $('#cB').onclick = function () { calSheet(y, m); };
+      sh.querySelectorAll('[data-addx]').forEach(function (b) { b.onclick = function () { $('#cX_' + b.dataset.addx).insertAdjacentHTML('beforeend', calExtraRow({})); }; });
+      sh.addEventListener('click', function (ev) { var d = ev.target.closest && ev.target.closest('[data-delx]'); if (d) d.parentNode.remove(); });
       $('#cS').onclick = async function () {
         var a = { date: iso, repeat: $('#cRep').checked };
         kinds.forEach(function (k) {
           var times = {}; sh.querySelectorAll('[data-ck="' + k[0] + '"]').forEach(function (i) { if (i.value) times[i.dataset.id] = i.value; });
-          a[k[0]] = { title: $('#cT_' + k[0]).value, times: times, notice: $('#cN_' + k[0]).checked };
+          var hidden = []; sh.querySelectorAll('[data-hk="' + k[0] + '"]').forEach(function (i) { if (i.checked) hidden.push(i.dataset.id); });
+          var extra = []; sh.querySelectorAll('#cX_' + k[0] + ' .calx').forEach(function (r) { extra.push({ id: r.dataset.xid || '', name: r.querySelector('.xn').value, room: r.querySelector('.xr').value, time: r.querySelector('.xt').value }); });
+          var sl = $('#cS_' + k[0]);
+          a[k[0]] = { title: $('#cT_' + k[0]).value, times: times, notice: $('#cN_' + k[0]).checked, hidden: hidden, extra: extra, slot: sl ? +sl.value : 1 };
         });
         try { var r = await calOp('dayOvSet', a); toast(r.kept ? 'נשמר · הלוח מתעדכן' : 'לא היה שינוי ליום הזה'); refresh(true); calSheet(y, m); }
         catch (e) { if (e.message !== 'unauth') toast(e.message || 'השמירה נכשלה', true); }

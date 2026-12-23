@@ -10551,7 +10551,7 @@ if (window.__PREVIEW) {
         // ברירת מחדל: רק הודעות פעילות (לתצוגה). includeDisabled = גם הודעות כבויות (לבניית הפריסה)
         function getPanelsForSlot(slot, includeDisabled) {
             let panels = (noticesSettings.panels || []).filter(p => panelSlotNow(p) === slot && (includeDisabled || noticeIsShown(p)));
-            if (!includeDisabled && slot === 1) { const v = dayOvNoticePanels(); if (v.length) panels = panels.concat(v); }   // זמני יום מיוחד, מיום שישי שלפני
+            if (!includeDisabled) { const v = dayOvNoticePanels().filter(p => panelSlotNow(p) === slot); if (v.length) panels = panels.concat(v); }   // זמני יום מיוחד, מיום שישי שלפני
             return panels.length ? panels : null;
         }
 
@@ -12947,6 +12947,17 @@ function filterImagesByActivePanelForSlot(slot) {
             const s = e && e[config.group === 'shabbat' ? 'shabbat' : 'chol'];
             return (s && s.times) ? dayOvNormTime(s.times[config.id]) : '';
         }
+        // תפילה שהוסתרה ליום הנוכחי, ותפילות נוספות ליום הנוכחי
+        function dayOvHiddenFor(p) {
+            if (calcDateOverride || !p || !p.id || !dayOverrides.list.length) return false;
+            const e = dayOvFor(getShiftedNow()), s = e && e[p.group === 'shabbat' ? 'shabbat' : 'chol'];
+            return !!(s && Array.isArray(s.hidden) && s.hidden.indexOf(p.id) >= 0);
+        }
+        function dayOvExtrasToday(kind) {
+            if (!dayOverrides.list.length) return [];
+            const e = dayOvFor(getShiftedNow()), s = e && e[kind];
+            return (s && Array.isArray(s.extra)) ? s.extra.filter(x => x && x.name && dayOvNormTime(x.time)) : [];
+        }
         function dayOvTitleFor(kind) {
             if (!dayOverrides.list.length) return '';
             const e = dayOvFor(getShiftedNow());
@@ -13006,12 +13017,15 @@ function filterImagesByActivePanelForSlot(slot) {
             };
             ['chol', 'shabbat'].forEach(kind => {
                 const s = (e && e[kind]) || null;
+                const slots = getActiveSlotsForLayout(noticesLayoutNow()).map(n => ({ n, name: getSlotName(n) || ('חלונית ' + n) }));
                 out.sections[kind] = {
                     title: (s && s.title) || '', defTitle: dayOvDefaultTitle(kind), notice: !!(s && s.notice),
+                    slot: (s && slots.some(x => x.n === s.slot)) ? s.slot : (slots[0] ? slots[0].n : 1), slots,
+                    extra: ((s && s.extra) || []).map(x => ({ id: x.id, name: x.name || '', room: x.room || '', time: dayOvNormTime(x.time) })),
                     prayers: dayOvPrayersFor(kind).map(p => {
                         const calc = dayOvNormTime(dayOvPrayerCalc(p, T));
                         const ov = s && s.times ? dayOvNormTime(s.times[p.id]) : '';
-                        return { id: p.id, name: p.name || '', room: p.room || '', calc, time: ov || calc, changed: !!ov };
+                        return { id: p.id, name: p.name || '', room: p.room || '', calc, time: ov || calc, changed: !!ov, hidden: !!(s && Array.isArray(s.hidden) && s.hidden.indexOf(p.id) >= 0) };
                     })
                 };
             });
@@ -13036,8 +13050,16 @@ function filterImagesByActivePanelForSlot(slot) {
                     const t = dayOvNormTime((s.times || {})[p.id]);
                     if (t && t !== dayOvNormTime(dayOvPrayerCalc(p, T))) times[p.id] = t;
                 });
-                if (!title && !Object.keys(times).length && !s.notice) return;
-                entry[kind] = { title, times, notice: !!s.notice };
+                const ids = new Set(dayOvPrayersFor(kind).map(p => p.id));
+                const hidden = (Array.isArray(s.hidden) ? s.hidden : []).filter(id => ids.has(id));
+                hidden.forEach(id => { delete times[id]; });
+                const extra = (Array.isArray(s.extra) ? s.extra : []).slice(0, 30).map((x, i) => ({
+                    id: (x && typeof x.id === 'string' && x.id) ? x.id.slice(0, 40) : ('x' + Date.now().toString(36) + i),
+                    name: String((x && x.name) || '').trim().slice(0, 80), room: String((x && x.room) || '').trim().slice(0, 80), time: dayOvNormTime(x && x.time)
+                })).filter(x => x.name && x.time);
+                const slot = parseInt(s.slot, 10) || 1;
+                if (!title && !Object.keys(times).length && !s.notice && !hidden.length && !extra.length) return;
+                entry[kind] = { title, times, notice: !!s.notice, hidden, extra, slot };
             });
             dayOvRemoveMatching(T);
             if (entry.chol || entry.shabbat) dayOverrides.list.push(entry);
@@ -13060,12 +13082,15 @@ function filterImagesByActivePanelForSlot(slot) {
         // הודעות אוטומטיות: מיום שישי שלפני התאריך ועד התאריך (ביום עצמו הן מוסרות)
         function dayOvBuildPanel(T, kind, s) {
             const title = (s.title && s.title.trim()) || dayOvDefaultTitle(kind);
-            const rows = dayOvPrayersFor(kind).map(p => {
-                const t = dayOvNormTime(s.times && s.times[p.id]) || dayOvPrayerCalc(p, T);
-                const name = p.name || p.room || 'מניין', room = (p.room || '').trim();
-                return '<div>' + escapeHtml(name) + (room && room !== name ? ' <span style="font-size:0.7em;">(' + escapeHtml(room) + ')</span>' : '') + ': <b>' + escapeHtml(t) + '</b></div>';
+            const hid = Array.isArray(s.hidden) ? s.hidden : [];
+            const list = dayOvPrayersFor(kind).filter(p => hid.indexOf(p.id) < 0).map(p => ({ name: p.name, room: p.room, t: dayOvNormTime(s.times && s.times[p.id]) || dayOvPrayerCalc(p, T) }))
+                .concat((Array.isArray(s.extra) ? s.extra : []).map(x => ({ name: x.name, room: x.room, t: dayOvNormTime(x.time) })));
+            const rows = list.map(x => {
+                const name = x.name || x.room || 'מניין', room = (x.room || '').trim();
+                return '<div>' + escapeHtml(name) + (room && room !== name ? ' <span style="font-size:0.7em;">(' + escapeHtml(room) + ')</span>' : '') + ': <b>' + escapeHtml(x.t) + '</b></div>';
             });
-            const np = newNoticePanel(title, 1, '');
+            const slots = getActiveSlotsForLayout(noticesLayoutNow());
+            const np = newNoticePanel(title, slots.indexOf(s.slot) >= 0 ? s.slot : 1, '');
             np.id = 'dayov_' + dayOvIso(T) + '_' + kind;
             np.special = 'dayTimes'; np.duration = 12; np.style.fontSize = '26px'; np.style.color = NOTICE_DEFAULT_COLOR;
             np.html = '<div style="font-size: 0.7em;">' + escapeHtml(yzDayLabel(T)) + '</div>' + (rows.join('') || '<div>אין תפילות</div>');
@@ -13136,12 +13161,16 @@ function filterImagesByActivePanelForSlot(slot) {
                 const s = info.sections[kind];
                 const rows = s.prayers.length ? s.prayers.map(p => {
                     const nm = p.name || p.room || 'מניין';
-                    return '<div class="dov-prayer' + (p.changed ? ' changed' : '') + '"><span>' + escapeHtml(nm) + (p.room && p.room !== nm ? ' <small>' + escapeHtml(p.room) + '</small>' : '') + '<small>' + (p.calc ? 'לפי ההגדרות: ' + escapeHtml(p.calc) : '') + '</small></span>' +
+                    return '<div class="dov-prayer' + (p.changed ? ' changed' : '') + '" style="' + (p.hidden ? 'opacity:.55' : '') + '"><span>' + escapeHtml(nm) + (p.room && p.room !== nm ? ' <small>' + escapeHtml(p.room) + '</small>' : '') + '<small>' + (p.calc ? 'לפי ההגדרות: ' + escapeHtml(p.calc) : '') + '</small></span>' +
+                        '<label style="font-size:.8em;white-space:nowrap"><input type="checkbox" data-dov-hide="' + kind + '" data-id="' + escapeHtml(p.id) + '"' + (p.hidden ? ' checked' : '') + '> הסתר ביום זה</label>' +
                         '<input type="time" data-dov-kind="' + kind + '" data-id="' + escapeHtml(p.id) + '" value="' + escapeHtml(p.time) + '"></div>';
                 }).join('') : '<p class="field-hint">אין תפילות בקבוצה הזו.</p>';
                 return '<div class="dov-card"><h4>' + label + '</h4>' +
                     '<label class="field"><span class="field-label">כותרת ליום זה</span><input type="text" id="dov-title-' + kind + '" maxlength="80" placeholder="' + escapeHtml(s.defTitle) + '" value="' + escapeHtml(s.title) + '"></label>' +
                     rows +
+                    '<div style="margin-top:8px"><b style="font-size:.9em">תפילות נוספות ליום זה בלבד</b><div id="dov-extra-' + kind + '">' + (s.extra || []).map(x => dayOvExtraRowHtml(x)).join('') + '</div>' +
+                    '<button type="button" class="btn btn-subtle" onclick="dayOvAddExtra(\'' + kind + '\')">+ הוספת תפילה</button></div>' +
+                    (s.slots && s.slots.length > 1 ? '<label class="field"><span class="field-label">באיזו חלונית הודעות להציג</span><select id="dov-slot-' + kind + '">' + s.slots.map(x => '<option value="' + x.n + '"' + (x.n === s.slot ? ' selected' : '') + '>' + escapeHtml(x.name) + '</option>').join('') + '</select></label>' : '') +
                     '<label class="switch-row"><span class="switch-text">הצג בהודעות ועדכונים מיום שישי שלפני ועד היום הזה (בלוח הוא יוסר באותו יום)</span><input type="checkbox" class="sw" id="dov-notice-' + kind + '"' + (s.notice ? ' checked' : '') + '></label></div>';
             }).join('');
             body.innerHTML =
@@ -13154,6 +13183,18 @@ function filterImagesByActivePanelForSlot(slot) {
                 (info.found ? '<button type="button" class="btn btn-ghost" onclick="deleteDayOvDay()">מחיקת השינויים ליום זה</button>' : '') + '</div>';
             body.scrollTop = 0;
         }
+        function dayOvExtraRowHtml(x) {
+            x = x || {};
+            return '<div class="dov-prayer dov-xrow" data-xid="' + escapeHtml(x.id || '') + '" style="gap:6px;flex-wrap:wrap">' +
+                '<input type="text" class="dov-xn" maxlength="80" placeholder="שם התפילה" value="' + escapeHtml(x.name || '') + '" style="flex:1;min-width:110px">' +
+                '<input type="text" class="dov-xr" maxlength="80" placeholder="חדר (לא חובה)" value="' + escapeHtml(x.room || '') + '" style="flex:1;min-width:90px">' +
+                '<input type="time" class="dov-xt" value="' + escapeHtml(x.time || '') + '">' +
+                '<button type="button" class="btn btn-ghost" onclick="this.closest(\'.dov-xrow\').remove()" aria-label="מחיקה">✕</button></div>';
+        }
+        function dayOvAddExtra(kind) {
+            const c = document.getElementById('dov-extra-' + kind);
+            if (c) c.insertAdjacentHTML('beforeend', dayOvExtraRowHtml({}));
+        }
         function saveDayOvDay() {
             const iso = dayOvUi.iso;
             if (!iso) return;
@@ -13162,7 +13203,14 @@ function filterImagesByActivePanelForSlot(slot) {
                 const times = {};
                 document.querySelectorAll('[data-dov-kind="' + kind + '"]').forEach(inp => { if (inp.value) times[inp.dataset.id] = inp.value; });
                 const t = document.getElementById('dov-title-' + kind);
-                data[kind] = { title: t ? t.value : '', times, notice: dayOvChk('dov-notice-' + kind) };
+                const hidden = [];
+                document.querySelectorAll('[data-dov-hide="' + kind + '"]').forEach(c => { if (c.checked) hidden.push(c.dataset.id); });
+                const extra = [];
+                document.querySelectorAll('#dov-extra-' + kind + ' .dov-xrow').forEach(r => {
+                    extra.push({ id: r.dataset.xid || '', name: r.querySelector('.dov-xn').value, room: r.querySelector('.dov-xr').value, time: r.querySelector('.dov-xt').value });
+                });
+                const sl = document.getElementById('dov-slot-' + kind);
+                data[kind] = { title: t ? t.value : '', times, notice: dayOvChk('dov-notice-' + kind), hidden, extra, slot: sl ? parseInt(sl.value, 10) : 1 };
             });
             try {
                 const kept = dayOvApply(iso, data);
@@ -14536,6 +14584,7 @@ function filterImagesByActivePanelForSlot(slot) {
             if (slot3Container) slot3Container.innerHTML = '';
 
             prayerSettings.forEach((p, index) => {
+                if (dayOvHiddenFor(p)) return;          // תפילה שהוסתרה ליום הזה
                 const time = calculatePrayerTime(p);
                 const pGroup = getPrayerNormalizedGroup(p);
                 const desc = p.room ? p.room.trim() : '';
@@ -14566,6 +14615,16 @@ function filterImagesByActivePanelForSlot(slot) {
                     else if (slot1Container) slot1Container.innerHTML += html;
                 }
             });
+
+            // תפילות שנוספו ליום הזה בלבד
+            ['chol', 'shabbat'].forEach(kind => dayOvExtrasToday(kind).forEach(x => {
+                const t = dayOvNormTime(x.time), room = (x.room || '').trim(), nm = x.name;
+                const html = (room && room !== nm)
+                    ? `<div class="prayer-item" style="flex-direction: column; align-items: stretch; gap: 2px;"><div style="display: flex; justify-content: space-between; align-items: center;"><span class="prayer-label">${escapeHtml(nm)}</span><span class="prayer-time">${escapeHtml(t)}</span></div><div class="info-subtitle" style="font-size: 0.8em; font-weight: 600;">${escapeHtml(room)}</div></div>`
+                    : `<div class="prayer-item"><span class="prayer-label">${escapeHtml(nm)}</span><span class="prayer-time">${escapeHtml(t)}</span></div>`;
+                if (kind === 'shabbat') { if (shabbatContainer) shabbatContainer.innerHTML += html; }
+                else { if (cholContainer) cholContainer.innerHTML += html; if (slot1Container) slot1Container.innerHTML += html; }
+            }));
 
             const dayOfWeek = getShiftedNow().getDay();
             const specialRow = document.getElementById('special-shabbat-row');
@@ -14667,6 +14726,7 @@ function filterImagesByActivePanelForSlot(slot) {
             let firstShabbatByOrder = null;
 
             prayerSettings.forEach((p, index) => {
+                if (dayOvHiddenFor(p)) return;
                 const isShabbatPrayer = (p.group === 'shabbat');
                 
                 if (isShabbatNow && !isShabbatPrayer) return;
@@ -21692,10 +21752,16 @@ function filterImagesByActivePanelForSlot(slot) {
             return out;
         }
         function prayerList() {
-            return prayerSettings.map(function (p, i) {
+            var out = [];
+            prayerSettings.forEach(function (p, i) {
+                if (dayOvHiddenFor(p)) return;
                 var g = (p.group === 'shacharit' || p.group === 'mincha' || p.group === 'arvit') ? p.group : (p.group === 'shabbat' ? 'shabbat' : 'chol');
-                return { i: i, name: p.name || '', room: p.room || '', group: g, shabbat: p.group === 'shabbat', time: calculatePrayerTime(p) };
+                out.push({ i: i, name: p.name || '', room: p.room || '', group: g, shabbat: p.group === 'shabbat', time: calculatePrayerTime(p) });
             });
+            ['chol', 'shabbat'].forEach(function (k) {
+                dayOvExtrasToday(k).forEach(function (x) { out.push({ i: -1, name: x.name, room: x.room || '', group: k, shabbat: k === 'shabbat', time: dayOvNormTime(x.time) }); });
+            });
+            return out;
         }
 
         window.__mobileSnapshot = function () {
@@ -22262,7 +22328,9 @@ function filterImagesByActivePanelForSlot(slot) {
                 var clean = function (sec) {
                     if (!sec || typeof sec !== 'object') return null;
                     var times = {}; Object.keys(sec.times || {}).slice(0, 80).forEach(function (id) { times[String(id).slice(0, 60)] = String(sec.times[id] == null ? '' : sec.times[id]).slice(0, 8); });
-                    return { title: str(sec.title, 80), times: times, notice: !!sec.notice };
+                    var hidden = (Array.isArray(sec.hidden) ? sec.hidden : []).slice(0, 100).map(function (x) { return String(x).slice(0, 60); });
+                    var extra = (Array.isArray(sec.extra) ? sec.extra : []).slice(0, 30).map(function (x) { x = x || {}; return { id: str(x.id, 40), name: str(x.name, 80), room: str(x.room, 80), time: String(x.time == null ? '' : x.time).slice(0, 8) }; });
+                    return { title: str(sec.title, 80), times: times, notice: !!sec.notice, hidden: hidden, extra: extra, slot: parseInt(sec.slot, 10) || 1 };
                 };
                 var kept = dayOvApply(iso, { repeat: !!d.repeat, chol: clean(d.chol), shabbat: clean(d.shabbat) });
                 return { kept: kept };
