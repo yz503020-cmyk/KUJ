@@ -5311,8 +5311,9 @@ if (window.__PREVIEW) {
                                                 <option value="25-25-25-25">4 חלוניות שוות (25% כל אחת)</option>
                                             </select>
                                             <p class="field-hint" id="sc-layout-hint">החלוניות מוצבות במרכז השטח הריק שבצד ימין של הרקע. מסגרת צרה וארוכה נבחרת אוטומטית לחלונית גבוהה, ומסגרת רחבה לחלונית רחבה.</p>
+                                            <label class="switch-row" id="sc-transparent-row" style="display: none;"><span class="switch-text">מסך שקוף (רואים את המסך הרגיל של התוכנה מאחורי התמונות)</span><input type="checkbox" class="sw" id="sc-transparent" onchange="scrOnTransparentChange()"></label>
                                             <div class="field">
-                                                <span class="field-label">צבע רקע החלוניות</span>
+                                                <span class="field-label" id="sc-panel-bg-label">צבע רקע החלוניות</span>
                                                 <div class="color-field">
                                                     <input type="color" id="sc-panel-bg" value="#fdfbf7" aria-label="צבע רקע החלוניות — בורר צבע" oninput="syncColorInput('sc-panel-bg', 'sc-panel-bg-hex', this.value); scrOnBgColor(this.value)">
                                                     <input type="text" id="sc-panel-bg-hex" value="#fdfbf7" aria-label="צבע רקע החלוניות — קוד צבע" oninput="syncColorInput('sc-panel-bg', 'sc-panel-bg-hex', this.value); scrOnBgColor(this.value)">
@@ -16244,7 +16245,7 @@ function filterImagesByActivePanelForSlot(slot) {
             return ymNumberedFiles(`${base}/6`, texts.length ? texts : ['אין הודעות כרגע.']);
         }
         function ymActiveHolidayScreen() {
-            try { return (screensSettings.screens || []).find(sc => scrIsFullScreenKind(sc) && scrIsActive(sc)) || null; } catch (e) { return null; }
+            try { return (screensSettings.screens || []).find(sc => scrIsHolidayScreen(sc) && scrIsActive(sc)) || null; } catch (e) { return null; }
         }
         function ymHolidayName(sc) { try { return (SCREEN_BACKGROUNDS[sc.type] || {}).name || 'החג'; } catch (e) { return 'החג'; } }
         function ymHolidayFiles(base) {
@@ -19634,6 +19635,9 @@ function filterImagesByActivePanelForSlot(slot) {
             yahrzeit: { frame: 'assets/memorial/memorial-frame.png', textLeft: 0.27 }
         };
         function scrIsMemorial(sc) { return !!sc && !!SCR_BOARD_TYPES[sc.type]; }
+        function scrIsCustom(sc) { return !!sc && sc.type === 'custom'; }
+        // מסך חג פעיל (לקו הטלפון ולאפליקציה): מסך מלא שאינו "מותאם אישית"
+        function scrIsHolidayScreen(sc) { return scrIsFullScreenKind(sc) && !scrIsCustom(sc); }
         function scrLayoutsFor(type) { return SCR_BOARD_TYPES[type] ? Object.keys(SCR_MEM_LAYOUTS).filter(k => k[0] === 'm') : SCR_LAYOUTS; }
         function scrDefaultLayoutFor(type) { return SCR_BOARD_TYPES[type] ? 'm1' : '100'; }
         function scrActiveSlots(sc) {
@@ -19665,6 +19669,8 @@ function filterImagesByActivePanelForSlot(slot) {
         SCREEN_BACKGROUNDS['newyear'] = { name: 'ברכת השנה', artRight: 0, memorial: true, src: 'assets/memorial/newyear-bg.jpg' };
         SCREEN_BACKGROUNDS['yahrzeit'] = { name: 'יארצייטים (אוטומטי)', artRight: 0, memorial: true, src: 'assets/memorial/memorial-bg.jpg' };
         SCREEN_BACKGROUNDS['tree'] = { name: 'עץ חיים', artRight: 0, memorial: true, src: 'assets/memorial/tree-bg.jpg' };
+        // מסך "מותאם אישית": בלי רקע ובלי טקסט, רק תמונות במיקום חופשי על כל המסך (אפשר שקוף או אטום)
+        SCREEN_BACKGROUNDS['custom'] = { name: 'מותאם אישית', artRight: 0, custom: true, src: '' };
         const SCR_DEFAULT_TEXT = {
             'rosh-hashana': 'שנה טובה ומתוקה\nכתיבה וחתימה טובה',
             'kippur': 'גמר חתימה טובה',
@@ -19712,6 +19718,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 sc.schedule.days = (Array.isArray(sc.schedule.days) ? sc.schedule.days : []).map(Number).filter(n => n >= 0 && n <= 6);
                 if (!scrLayoutsFor(sc.type).includes(sc.layout)) sc.layout = scrDefaultLayoutFor(sc.type);
                 sc.panelBg = /^#[0-9a-f]{6}$/i.test(sc.panelBg || '') ? sc.panelBg : '#fdfbf7';
+                sc.transparent = !!sc.transparent;
                 sc.clock = Object.assign({ mode: 'none', numerals: 'roman', format: 'full', fontSize: 'medium', bgColor: '#EEDFAF', fontColor: '#795528' }, (sc.clock && typeof sc.clock === 'object') ? sc.clock : {});
                 if (!['none', 'analog', 'digital'].includes(sc.clock.mode)) sc.clock.mode = 'none';
                 sc.panels = (Array.isArray(sc.panels) ? sc.panels : []).filter(p => p && typeof p === 'object');
@@ -19723,10 +19730,12 @@ function filterImagesByActivePanelForSlot(slot) {
                     });
                     if (SCR_BOARD_TYPES[sc.type]) { p.images = []; p.showTitle = false; p.showFrame = true; p.showBackground = true; }
                     scrNormalizePanelKind(sc, p);
+                    if (sc.type === 'custom' && !sc.customPanelsClean) { p.showTitle = false; p.showFrame = false; p.showBackground = false; }
                     if (!p.id) p.id = 'panel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
                     if (!p.style) p.style = { bold: false, italic: false, underline: false, align: 'center', fontFamily: 'default', fontSize: '30px', color: NOTICE_DEFAULT_COLOR };
                     p.slot = p.slot || 1;
                 });
+                if (sc.type === 'custom') sc.customPanelsClean = true;
                 return sc;
             });
             return s;
@@ -19767,6 +19776,7 @@ function filterImagesByActivePanelForSlot(slot) {
             p.style.fontSize = scrIsMemorial(sc) ? (SCR_MEM_DEFAULT_FONT[sc.layout] || '30px') : (sc.layout === '100' ? '38px' : '30px');
             if (scrIsMemorial(sc)) { p.showTitle = false; p.showFrame = true; p.showBackground = true; }
             p.style.color = NOTICE_DEFAULT_COLOR;
+            if (scrIsCustom(sc)) { p.showTitle = false; p.showFrame = false; p.showBackground = false; }   // מסך מותאם: חלונית נקייה כברירת מחדל
             p.images = [];
             return p;
         }
@@ -19939,6 +19949,7 @@ function filterImagesByActivePanelForSlot(slot) {
 
         // האזור הריק בימין הרקע; הרקע ממלא את השכבה (cover) ועוגן לשמאל, והאיור תמיד בצד שמאל
         function scrZone(sc, W, H) {
+            if (scrIsCustom(sc)) return { left: 0, top: 0, width: W, height: H };
             const bg = SCREEN_BACKGROUNDS[sc.type];
             const s = Math.max(W / 1280, H / 720);
             const artRight = (bg ? bg.artRight : 361) * s;
@@ -20118,8 +20129,9 @@ function filterImagesByActivePanelForSlot(slot) {
             stage.className = 'sc-stage';
             stage.style.width = W + 'px';
             stage.style.height = H + 'px';
-            if (bg) stage.style.backgroundImage = `url("${bg.src}")`;
+            if (bg && bg.src) stage.style.backgroundImage = `url("${bg.src}")`;
             if (scrIsMemorial(sc)) stage.style.backgroundSize = '100% 100%';
+            if (scrIsCustom(sc)) stage.style.backgroundColor = sc.transparent ? 'transparent' : (sc.panelBg || '#fdfbf7');
             const gap = Math.round(Math.min(W, H) * 0.02);
             let zone = scrZone(sc, W, H);
             if (opts.reserve) {
@@ -20193,7 +20205,7 @@ function filterImagesByActivePanelForSlot(slot) {
             scrClearPanelTimers();
             layer.innerHTML = '';
             let reserve = null;
-            if (scrIsFullScreenKind(sc)) reserve = scrBarNarrowOn(sc, W, H); else scrBarNarrowOff();
+            if (scrIsFullScreenKind(sc) && !scrIsCustom(sc)) reserve = scrBarNarrowOn(sc, W, H); else scrBarNarrowOff();
             const stage = scrBuildStage(sc, W, H, { reserve });
             layer.appendChild(stage);
             stage.querySelectorAll('.sc-panel').forEach(scrFinishSlot);
@@ -20344,7 +20356,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 const id = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
                 scrImgData[id] = data;
                 await DashboardDB.setItem('scr_img_' + id, data);
-                p.images.push({ id, mode: 'full', x: 25, y: 25, w: 50, h: 50, rot: 0 });
+                p.images.push({ id, mode: scrIsCustom(scrGetActiveScreen()) ? 'custom' : 'full', x: 25, y: 25, w: 50, h: 50, rot: 0 });
                 added = true;
             }
             if (!added) return;
@@ -20982,6 +20994,12 @@ function filterImagesByActivePanelForSlot(slot) {
             scrSchedule();
         }
 
+        function scrCleanCustomPanels(sc) {
+            if (!scrIsCustom(sc) || sc.customPanelsClean) return;
+            sc.panels.forEach(pp => { pp.showTitle = false; pp.showFrame = false; pp.showBackground = false; });
+            sc.customPanelsClean = true;
+        }
+
         function scrOnTypeChange() {
             const sc = scrGetActiveScreen();
             if (!sc) return;
@@ -20991,6 +21009,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 sc.panels.forEach(pp => { scrDropImages([pp]); pp.images = []; pp.showTitle = false; pp.showFrame = true; pp.showBackground = true; });
             }
             if (sc.type) scrEnsurePanels(sc);
+            scrCleanCustomPanels(sc);
             scrActivePanelIdx = 0;
             scrEditingImageId = null;
             scrSave();
@@ -21121,6 +21140,7 @@ function filterImagesByActivePanelForSlot(slot) {
                 sel.dataset.kind = kind;
             }
             sel.value = sc.layout;
+            scrApplyCustomUi(sc);
             scrApplyMemorialUi(sc);
         }
 
@@ -21140,7 +21160,31 @@ function filterImagesByActivePanelForSlot(slot) {
             const hint = scrEl('sc-layout-hint');
             if (hint) hint.textContent = mem
                 ? 'במסך זה החלוניות מוצבות בתוך השטח החום של הרקע, כל אחת במסגרת הייחודית של המסך. מספרי החלוניות נספרים מימין לשמאל ומלמעלה למטה.'
+                : (sc && sc.type === 'custom') ? 'במסך מותאם אישית החלוניות ממלאות את כל המסך, ללא רקע מובנה. אפשר לבחור פריסה, שעון, חלוניות מתחלפות ותמונות.'
                 : 'החלוניות מוצבות במרכז השטח הריק שבצד ימין של הרקע. מסגרת צרה וארוכה נבחרת אוטומטית לחלונית גבוהה, ומסגרת רחבה לחלונית רחבה.';
+        }
+
+        // מסך מותאם אישית: מסתיר את כל מה שקשור לטקסט, פריסות וחלוניות מתחלפות, ומציג את כפתור "מסך שקוף"
+        function scrApplyCustomUi(sc) {
+            const on = scrIsCustom(sc);
+            if (on) document.body.setAttribute('data-scr-custom', '1'); else document.body.removeAttribute('data-scr-custom');
+            const row = scrEl('sc-transparent-row'); if (row) row.style.display = on ? '' : 'none';
+            const cb = scrEl('sc-transparent'); if (cb) cb.checked = on && !!sc.transparent;
+            const lab = scrEl('sc-panel-bg-label'); if (lab) lab.textContent = on ? 'צבע רקע המסך (כשהמסך אטום)' : 'צבע רקע החלוניות';
+            const picker = scrEl('sc-panel-bg'), hex = scrEl('sc-panel-bg-hex');
+            [picker, hex].forEach(el => { if (el) el.disabled = on && !!sc.transparent; });
+            const sel = scrEl('sc-layout-select'), head = sel && sel.previousElementSibling;
+            if (head && head.tagName === 'H4') head.textContent = 'פריסת המסך';
+        }
+
+        function scrOnTransparentChange() {
+            const sc = scrGetActiveScreen();
+            if (!sc) return;
+            sc.transparent = scrEl('sc-transparent').checked;
+            scrApplyCustomUi(sc);
+            scrSave();
+            scrRenderPreview();
+            scrRefreshLive();
         }
 
         function scrOnBgColor(val) {
@@ -21792,7 +21836,7 @@ function filterImagesByActivePanelForSlot(slot) {
         // מסך חג פעיל: תפילות והודעות שלו, לשונית ייעודית באפליקציה
         function holidaySnap() {
             try {
-                var sc = (screensSettings.screens || []).find(function (x) { return scrIsFullScreenKind(x) && scrIsActive(x); });
+                var sc = (screensSettings.screens || []).find(function (x) { return scrIsHolidayScreen(x) && scrIsActive(x); });
                 if (!sc) return null;
                 var notices = [], prayers = [];
                 (sc.panels || []).forEach(function (p) {
@@ -21836,7 +21880,7 @@ function filterImagesByActivePanelForSlot(slot) {
         }
         // ---- מסך חג פעיל: עריכה מהנייד (תפילות והודעות של המסך) ----
         function holidayScreen() {
-            try { return (screensSettings.screens || []).find(function (x) { return scrIsFullScreenKind(x) && scrIsActive(x); }) || null; } catch (e) { return null; }
+            try { return (screensSettings.screens || []).find(function (x) { return scrIsHolidayScreen(x) && scrIsActive(x); }) || null; } catch (e) { return null; }
         }
         function holidayAdmin() {
             try {
@@ -21907,6 +21951,7 @@ function filterImagesByActivePanelForSlot(slot) {
             if (scrIsMemorial(sc)) sc.panels.forEach(function (pp) { scrDropImages([pp]); pp.images = []; pp.showTitle = false; pp.showFrame = true; pp.showBackground = true; });
             sc.panels.forEach(function (pp) { scrNormalizePanelKind(sc, pp); });
             if (sc.type) scrEnsurePanels(sc);
+            scrCleanCustomPanels(sc);
         }
         function scrScheduleFrom(d, prev) {
             prev = prev || {};
